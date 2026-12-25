@@ -1,22 +1,22 @@
 [project]
-name = "brl"
+name = "beyblade-rl"
 version = "0.1.0"
-description = "Add your description here"
+description = "Reinforcement learning environment for Beyblade launch timing and battle steering."
 readme = "README.md"
 authors = [
     { name = "Faraz", email = "farazomar4@gmail.com" }
 ]
 requires-python = ">=3.12"
 dependencies = [
-    "gymnasium>=1.4.0",
-    "numpy>=2.5.5",
-    "pytest>=9.2.0",
-    "stable-baselines3>=2.9.2",
+    "gymnasium==1.4.0",
+    "stable-baselines3[extra]==2.9.2",
+    "numpy>=2.0",
+    "pytest>=9.0",
 ]
-
-[project.scripts]
-brl = "brl:main"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]
 build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
