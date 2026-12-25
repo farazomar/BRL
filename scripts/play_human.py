@@ -157,6 +157,23 @@ def _read_human_steer(keys: pygame.key.ScancodeWrapper) -> tuple[float, float]:
     return ax, ay
 
 
+def _build_hud_info(
+    stats: PlaytestStats,
+    recorded_current_match: bool,
+    max_matches: int,
+    opponent: str,
+    seed: int,
+) -> dict[str, str]:
+    match_num = stats.matches + (0 if recorded_current_match else 1)
+    match_str = f"{match_num}/{max_matches}" if max_matches > 0 else str(match_num)
+    return {
+        "MATCH": match_str,
+        "SCORE": f"P1 {stats.p1_wins} - P2 {stats.p2_wins} (D {stats.draws})",
+        "P2 BOT": opponent.upper(),
+        "SEED": str(seed),
+    }
+
+
 def main() -> None:
     args = build_arg_parser().parse_args()
     if args.fps <= 0:
@@ -180,6 +197,14 @@ def main() -> None:
     renderer.reset_visuals()
     recorded_current_match = False
     events = None
+
+    # Render initial frame before polling pygame events so the video subsystem is initialized.
+    renderer.render(
+        state,
+        events=events,
+        mode="human",
+        hud_info=_build_hud_info(stats, recorded_current_match, args.matches, opponent, seed),
+    )
 
     running = True
     try:
@@ -235,14 +260,12 @@ def main() -> None:
                 a1 = choose_opponent_action(state, opponent, config)
                 state, events = sim.step(a0, a1)
 
-            hud_info = {
-                "MATCH": f"{stats.matches + (0 if recorded_current_match else 1)}"
-                + (f"/{args.matches}" if args.matches > 0 else ""),
-                "SCORE": f"P1 {stats.p1_wins} - P2 {stats.p2_wins} (D {stats.draws})",
-                "P2 BOT": opponent.upper(),
-                "SEED": str(seed),
-            }
-            renderer.render(state, events=events, mode="human", hud_info=hud_info)
+            renderer.render(
+                state,
+                events=events,
+                mode="human",
+                hud_info=_build_hud_info(stats, recorded_current_match, args.matches, opponent, seed),
+            )
             clock.tick(args.fps)
     finally:
         renderer.close()

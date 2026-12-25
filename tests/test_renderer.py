@@ -117,3 +117,20 @@ def test_play_human_cli_and_opponents() -> None:
 
     with pytest.raises(ValueError):
         play_human.choose_opponent_action(sim.get_state(), "invalid", cfg)
+
+
+def test_human_render_initializes_video_for_event_polling(monkeypatch: pytest.MonkeyPatch) -> None:
+    import pygame
+
+    monkeypatch.setenv("SDL_VIDEODRIVER", "dummy")
+    cfg = SimConfig()
+    sim = BeybladePhysics(cfg)
+    renderer = BeybladeRenderer(cfg, width=960, height=720)
+    try:
+        state = sim.reset(seed=0)
+        assert renderer.render(state, mode="human") is None
+        _ = pygame.event.get()
+        _ = pygame.key.get_pressed()
+    finally:
+        renderer.close()
+        pygame.quit()
