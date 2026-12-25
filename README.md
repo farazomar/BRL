@@ -1,0 +1,99 @@
+# Beyblade RL (`BRL`)
+
+A reinforcement learning project where identical Beyblades learn to time launches and steer inside a concave stadium using PPO and self-play.
+
+See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture notes, and phase exit gates.
+
+## Core Environment Rules
+
+1. **Identical tops:** Every Beyblade shares identical mass, radius, linear drag, restitution, max spin, and decay coefficients (defined in the frozen `Beyblade` dataclass).
+2. **Launch-timing phase (`phase = 0`):** An oscillating cursor moves across Red / Yellow / Green zones in `[-1, 1]`. A hard timeout forces a weak Red launch if expired (`spin_ratio = 0.35`, `speed_ratio = 0.50`).
+
+   | Zone | `|cursor|` | Spin Ratio | Launch Speed | Angle Jitter (rad) |
+   | --- | :---: | :---: | :---: | :---: |
+   | Green | `0.00–0.22` | `0.90–1.00` | `100%` | `0.03` |
+   | Yellow | `0.22–0.58` | `0.65–0.89` | `75–85%` | `0.12` |
+   | Red | `0.58–1.00` | `0.35–0.64` | `50–65%` | `0.30` |
+
+3. **Battle phase (`phase = 1`):**
+   - Motion is driven by the concave stadium bowl restoring force toward `(0, 0)` plus a bounded steering force (`magnitude <= 1.0`, normalized so diagonals gain no extra thrust). Aligned steering accelerates the top; perpendicular steering curves its trajectory smoothly.
+   - Spin is **read-only after launch**—no action directly controls spin during battle. Spin decays continuously over time and drops on wall/obstacle and Beyblade-vs-Beyblade collisions, with a slight attacker advantage for the faster incoming top.
+   - Win conditions: **Spin-Out** (`spin <= 0`) or **Ring-Out** (crossing the arena rim / knockout pocket).
+
+### Action Space & Rewards
+
+- **Action space:** Flat `Box(-1.0, 1.0, shape=(3,))` representing `[ax, ay, launch_trigger]` (compatible with SB3 PPO without `Dict`/`Tuple` spaces).
+- **Anti-exploit rewards:** Terminal `+10` win / `-10` loss / `-2` draw plus a small shaped spin-drain delta (`spin_drain_scale * (opp_spin_loss - self_spin_loss)`), with no per-step survival bonus.
+
+## Tech Stack
+
+- **OS:** macOS (Apple Silicon / CPU PPO training)
+- **Python:** `>=3.12` managed with `uv` inside `.venv`
+- **Installed dependencies (Phase 0):**
+  - `gymnasium==1.4.0`
+  - `stable-baselines3[extra]==2.9.2` (includes `pygame-ce`, `tensorboard`, `opencv-python`, `pandas`, `matplotlib`)
+  - `numpy>=2.0`
+  - `pytest>=9.0`
+- **Planned later phases:**
+  - Phase 5: `pettingzoo==1.28.0`
+  - Optional Phase 6: `mujoco==4.2.0`
+
+## Setup & Usage
+
+Install dependencies and the editable `beyblade-rl` package into `.venv`:
+
+```bash
+uv sync
+```
+
+Run the test suite:
+
+```bash
+.venv/bin/pytest -v
+```
+
+(Or with `uv`: `uv run pytest -v`.)
+
+### Current Config Example
+
+```python
+from beyblade_rl import SimConfig
+
+cfg = SimConfig()
+launch = cfg.launch_zones.evaluate(0.10)  # green zone
+print(launch)
+print(cfg.dt, cfg.step_dt, cfg.max_launch_steps, cfg.max_battle_steps)
+```
+
+## Repository Layout
+
+```text
+BRL/
+├── PROJECT_PLAN.md              # Source-of-truth spec and phased plan
+├── README.md
+├── pyproject.toml               # uv_build config (src/ layout, name: beyblade-rl)
+├── uv.lock
+├── src/beyblade_rl/
+│   ├── __init__.py              # Package exports (Phase 0)
+│   ├── config.py                # Frozen dataclasses: Stadium, Beyblade, LaunchZones, Rewards, SimConfig (Phase 0)
+│   ├── physics.py               # Pure NumPy 2D engine, dt=1/120s (planned: Phase 1)
+│   ├── renderer.py              # pygame-ce visualization (planned: Phase 2)
+│   ├── opponents.py             # StationaryBot, ChaserBot, RimAvoiderBot (planned: Phase 3)
+│   ├── env.py                   # Gymnasium Env wrapper (planned: Phase 3)
+│   └── multi_agent_env.py       # PettingZoo ParallelEnv for self-play (planned: Phase 5)
+├── scripts/                     # Planned: play_human.py, train_ppo.py, watch_agent.py, eval_tournament.py
+└── tests/
+    ├── test_config.py           # Config defaults, immutability, launch-zone & validation tests (Phase 0)
+    ├── test_physics.py          # Physics invariants (planned: Phase 1)
+    └── test_env.py              # Gymnasium env tests (planned: Phase 3)
+```
+
+## Phased Roadmap
+
+- [x] **Phase 0 (Repo & Config):** Configure `pyproject.toml`, install editable `beyblade-rl`, implement frozen dataclasses in `config.py`, and pass unit tests.
+- [ ] **Phase 1 (Pure 2D Physics):** Implement `physics.py` and `tests/test_physics.py` invariant tests.
+- [ ] **Phase 2 (Manual Playtest):** Build `renderer.py` and `scripts/play_human.py` (`Space` to launch, `WASD`/Arrows to steer) to tune feel.
+- [ ] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `env.py`; pass `check_env(env)` and benchmark FPS.
+- [ ] **Phase 4 (PPO Curriculum):** Train SB3 `PPO("MlpPolicy")` across Stationary, Chaser, and RimAvoider stages with TensorBoard logging.
+- [ ] **Phase 5 (Self-Play):** Wrap `physics.py` in a PettingZoo `ParallelEnv`, train against a frozen snapshot pool, and rank generations via Elo in `eval_tournament.py`.
+- [ ] **Phase 6 (Optional Polish / 3D):** Human vs. AI mode, arena presets, GIF highlights, CI, or optional `mujoco==4.2.0` backend.
