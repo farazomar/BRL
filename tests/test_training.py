@@ -68,8 +68,8 @@ def test_train_ppo_and_watch_agent_smoke(tmp_path: Path) -> None:
             "--device", "cpu",
             "--save-dir", str(save_dir),
             "--tb-log", str(tb_dir),
-            "--stages", "a,c",
-            "--stage-a-steps", "128",
+            "--stages", "l,c",
+            "--stage-l-steps", "128",
             "--stage-c-steps", "128",
             "--n-steps", "64",
             "--batch-size", "32",
@@ -86,10 +86,10 @@ def test_train_ppo_and_watch_agent_smoke(tmp_path: Path) -> None:
     best_model = save_dir / "best_model.zip"
     summary_file = save_dir / "eval_summary.json"
     assert best_model.exists()
-    assert (save_dir / "stage_a_stationary" / "final_model.zip").exists()
-    assert (save_dir / "stage_c_rim_avoider" / "final_model.zip").exists()
-    assert list((save_dir / "stage_a_stationary" / "checkpoints").glob("*.zip"))
-    assert list((save_dir / "stage_c_rim_avoider" / "checkpoints").glob("*.zip"))
+    assert (save_dir / "stage_l_launch" / "final_model.zip").exists()
+    assert (save_dir / "stage_c_mixed" / "final_model.zip").exists()
+    assert list((save_dir / "stage_l_launch" / "checkpoints").glob("*.zip"))
+    assert list((save_dir / "stage_c_mixed" / "checkpoints").glob("*.zip"))
     assert any(tb_dir.rglob("events.out.tfevents.*"))
     assert summary_file.exists()
 

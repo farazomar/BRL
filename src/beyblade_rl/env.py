@@ -177,10 +177,16 @@ def compute_reward(
     agent_idx: AgentIndex,
     config: SimConfig,
 ) -> float:
-    """Compute anti-exploit reward: spin-drain delta + terminal outcome."""
+    """Compute anti-exploit reward: one-time launch quality + spin-drain delta + outcome."""
     opp_idx = 1 - agent_idx
     rewards = config.rewards
     shaped = rewards.spin_drain_scale * (events.spin_loss[opp_idx] - events.spin_loss[agent_idx])
+    if events.launched_this_step[agent_idx]:
+        # Immediate credit for launch timing; the match outcome is hundreds of steps away.
+        me = state.tops[agent_idx]
+        lz = config.launch_zones
+        launch = lz.timeout_result() if me.launch_timed_out else lz.evaluate(me.launch_cursor)
+        shaped += rewards.launch_spin_scale * launch.spin_ratio
 
     if state.done:
         if state.winner == agent_idx:
@@ -205,8 +211,11 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
         config: SimConfig | None = None,
         opponent: OpponentPolicy | str = "stationary",
         render_mode: str | None = None,
+        launch_only: bool = False,
     ) -> None:
         super().__init__()
+        # Ends the episode at the agent's launch, isolating launch timing for training.
+        self.launch_only = launch_only
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(
                 f"Unsupported render_mode {render_mode!r}; expected None or one of "
@@ -287,7 +296,9 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
 
         obs = build_observation(self._state, 0, self.config)
         reward = compute_reward(self._state, events, 0, self.config)
-        terminated = bool(self._state.terminated)
+        terminated = bool(self._state.terminated) or (
+            self.launch_only and self._state.tops[0].launched
+        )
         truncated = bool(self._state.truncated)
         info = self._build_info(self._state, events)
 
@@ -319,7 +330,9 @@ class EnvFactory:
         opponent: OpponentPolicy | str = "stationary",
         seed: int | None = None,
         render_mode: str | None = None,
+        launch_only: bool = False,
     ) -> None:
+        self.launch_only = launch_only
         self.config = config if config is not None else SimConfig()
         self.opponent = opponent
         self.seed = seed
@@ -330,6 +343,7 @@ class EnvFactory:
             config=self.config,
             opponent=self.opponent,
             render_mode=self.render_mode,
+            launch_only=self.launch_only,
         )
         if self.seed is not None:
             env.reset(seed=self.seed)

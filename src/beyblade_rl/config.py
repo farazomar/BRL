@@ -341,6 +341,7 @@ class Rewards:
     loss: float = -10.0
     draw: float = -2.0
     spin_drain_scale: float = 0.05
+    launch_spin_scale: float = 2.0
 
     def __post_init__(self) -> None:
         if self.win <= 0.0:
@@ -352,6 +353,10 @@ class Rewards:
         if self.spin_drain_scale < 0.0:
             raise ValueError(
                 f"spin_drain_scale must be >= 0, got {self.spin_drain_scale}"
+            )
+        if self.launch_spin_scale < 0.0:
+            raise ValueError(
+                f"launch_spin_scale must be >= 0, got {self.launch_spin_scale}"
             )
 
 

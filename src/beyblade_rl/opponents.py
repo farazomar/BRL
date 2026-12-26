@@ -230,6 +230,29 @@ class RimAvoiderBot:
         return np.array([ux, uy, 0.0], dtype=np.float64)
 
 
+class MixedBot:
+    """Plays one scripted bot per episode, drawn uniformly at each reset."""
+
+    def __init__(self) -> None:
+        self._bots: tuple[OpponentPolicy, ...] = tuple(
+            make_opponent(name) for name in SCRIPTED_OPPONENTS
+        )
+        self._active: OpponentPolicy = self._bots[0]
+
+    def reset(self, rng: np.random.Generator | None = None) -> None:
+        rng = rng if rng is not None else np.random.default_rng()
+        self._active = self._bots[int(rng.integers(len(self._bots)))]
+        self._active.reset(rng)
+
+    def act(
+        self,
+        state: MatchState,
+        agent_idx: AgentIndex,
+        config: SimConfig,
+    ) -> np.ndarray:
+        return self._active.act(state, agent_idx, config)
+
+
 def make_opponent(name: str) -> OpponentPolicy:
     """Instantiate a built-in curriculum opponent by name."""
     key = name.strip().lower()
@@ -239,6 +262,8 @@ def make_opponent(name: str) -> OpponentPolicy:
         return ChaserBot()
     if key in ("rim_avoider", "rimavoider", "rimavoiderbot"):
         return RimAvoiderBot()
+    if key == "mixed":
+        return MixedBot()
     raise ValueError(
-        f"Unknown opponent {name!r}; expected one of 'stationary', 'chaser', 'rim_avoider'"
+        f"Unknown opponent {name!r}; expected one of 'stationary', 'chaser', 'rim_avoider', 'mixed'"
     )
