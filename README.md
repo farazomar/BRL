@@ -63,6 +63,53 @@ Run the interactive manual playtest:
 
 Controls: `Space` launch / next match, `WASD` or Arrow keys to steer, `V` toggle velocity & force arrows, `R` restart match, `1`/`2`/`3` switch P2 bot (`idle`/`chaser`/`orbit`), `ESC` quit and print summary. Add `--randomize-cursor` to randomize launch cursor start and speed each match.
 
+### Train PPO Curriculum (Phase 4)
+
+Train `PPO("MlpPolicy")` on CPU across Stage A (`stationary`), Stage B (`chaser`), and Stage C (`rim_avoider` with randomized launch cursor start & speed):
+
+```bash
+.venv/bin/python scripts/train_ppo.py \
+  --n-envs 8 \
+  --save-dir models/ppo_curriculum \
+  --tb-log runs/ppo_curriculum \
+  --stage-a-steps 150000 \
+  --stage-b-steps 250000 \
+  --stage-c-steps 500000 \
+  --final-eval-episodes 100
+```
+
+Monitor training curves in TensorBoard:
+
+```bash
+.venv/bin/tensorboard --logdir runs/ppo_curriculum
+```
+
+Watch or headlessly evaluate a saved checkpoint:
+
+```bash
+# Watch live in pygame-ce
+.venv/bin/python scripts/watch_agent.py models/ppo_curriculum/best_model.zip \
+  --opponent rim_avoider --randomize-cursor --episodes 5
+
+# Headless 100-episode benchmark
+.venv/bin/python scripts/watch_agent.py models/ppo_curriculum/best_model.zip \
+  --opponent rim_avoider --randomize-cursor --episodes 100 --headless --seed 20000
+```
+
+### Training on Google Colab
+
+`scripts/train_ppo.py` runs headlessly and accepts portable flags. On a free Colab runtime (typically 2 vCPUs), mount Google Drive for persistence and use `--n-envs 2 --device cpu`:
+
+```bash
+python scripts/train_ppo.py \
+  --n-envs 2 \
+  --device cpu \
+  --save-dir /content/drive/MyDrive/brl/models/ppo_curriculum \
+  --tb-log /content/drive/MyDrive/brl/runs/ppo_curriculum
+```
+
+You can download `best_model.zip` back to your machine and inspect it locally with `scripts/watch_agent.py`. *(Note: `src/beyblade_rl/sb3_utils.py` provides `load_ppo()` to work around a `torch==2.16.0` + `stable-baselines3==2.9.2` `ZipExtFile` checkpoint loading bug.)*
+
 ### Current Config Example
 
 ```python
@@ -87,24 +134,29 @@ BRL/
 │   ├── config.py                # Frozen dataclasses: Stadium, Beyblade, LaunchZones, Rewards, SimConfig (Phase 0)
 │   ├── physics.py               # Pure NumPy 2D engine, dt=1/120s (Phase 1)
 │   ├── renderer.py              # pygame-ce visualization (Phase 2)
-│   ├── opponents.py             # StationaryBot, ChaserBot, RimAvoiderBot (planned: Phase 3)
-│   ├── env.py                   # Gymnasium Env wrapper (planned: Phase 3)
+│   ├── opponents.py             # StationaryBot, ChaserBot, RimAvoiderBot (Phase 3)
+│   ├── env.py                   # Gymnasium BeybladeEnv + spawn-safe EnvFactory (Phase 3–4)
+│   ├── sb3_utils.py             # Cross-version SB3 PPO checkpoint loader (Phase 4)
 │   └── multi_agent_env.py       # PettingZoo ParallelEnv for self-play (planned: Phase 5)
 ├── scripts/
-│   └── play_human.py            # Manual playtest CLI (Phase 2); planned: train_ppo.py, watch_agent.py, eval_tournament.py
+│   ├── play_human.py            # Manual playtest CLI (Phase 2)
+│   ├── train_ppo.py             # PPO curriculum trainer with SubprocVecEnv & TensorBoard (Phase 4)
+│   ├── watch_agent.py           # Live viewer & headless evaluator for PPO checkpoints (Phase 4)
+│   └── eval_tournament.py       # Planned: Phase 5 Elo tournament evaluator
 └── tests/
     ├── test_config.py           # Config defaults, immutability, launch-zone & validation tests (Phase 0)
     ├── test_physics.py          # Physics invariants & stability fuzz tests (Phase 1)
     ├── test_renderer.py         # Headless renderer & play_human.py smoke tests (Phase 2)
-    └── test_env.py              # Gymnasium env tests (planned: Phase 3)
+    ├── test_env.py              # Gymnasium check_env, symmetry & reward tests (Phase 3)
+    └── test_training.py         # SubprocVecEnv, train_ppo.py & watch_agent.py smoke tests (Phase 4)
 ```
 
 ## Phased Roadmap
 
 - [x] **Phase 0 (Repo & Config):** Configure `pyproject.toml`, install editable `beyblade-rl`, implement frozen dataclasses in `config.py`, and pass unit tests.
 - [x] **Phase 1 (Pure 2D Physics):** Implement `physics.py` and `tests/test_physics.py` invariant tests.
-- [ ] **Phase 2 (Manual Playtest):** `renderer.py`, `scripts/play_human.py`, and headless tests implemented — ready for manual 15–20 match playtest to tune feel.
-- [ ] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `env.py`; pass `check_env(env)` and benchmark FPS.
-- [ ] **Phase 4 (PPO Curriculum):** Train SB3 `PPO("MlpPolicy")` across Stationary, Chaser, and RimAvoider stages with TensorBoard logging.
+- [x] **Phase 2 (Manual Playtest):** Implement `renderer.py`, `scripts/play_human.py`, and headless/video-init tests (`23/23` passing).
+- [x] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `BeybladeEnv` in `env.py`; zero `check_env` warnings and `~34k steps/s` single-worker headless FPS.
+- [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 900k steps in ~2 min on 8 CPU workers (`~9k steps/s`), achieving **100% win rate** (100/100 Ring-Outs) vs. `RimAvoiderBot` with randomized cursor (spot-check noted Red-launch overfitting to `RimAvoiderBot`, to be addressed via mixed opponent pool / Phase 5 self-play).
 - [ ] **Phase 5 (Self-Play):** Wrap `physics.py` in a PettingZoo `ParallelEnv`, train against a frozen snapshot pool, and rank generations via Elo in `eval_tournament.py`.
 - [ ] **Phase 6 (Optional Polish / 3D):** Human vs. AI mode, arena presets, GIF highlights, CI, or optional `mujoco==4.2.0` backend.

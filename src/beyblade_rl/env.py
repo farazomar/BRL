@@ -305,3 +305,45 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
         if self._renderer is not None:
             self._renderer.close()
             self._renderer = None
+
+
+class EnvFactory:
+    """Picklable factory callable for spawn-safe SubprocVecEnv workers."""
+
+    def __init__(
+        self,
+        config: SimConfig | None = None,
+        opponent: OpponentPolicy | str = "stationary",
+        seed: int | None = None,
+        render_mode: str | None = None,
+    ) -> None:
+        self.config = config if config is not None else SimConfig()
+        self.opponent = opponent
+        self.seed = seed
+        self.render_mode = render_mode
+
+    def __call__(self) -> BeybladeEnv:
+        env = BeybladeEnv(
+            config=self.config,
+            opponent=self.opponent,
+            render_mode=self.render_mode,
+        )
+        if self.seed is not None:
+            env.reset(seed=self.seed)
+        return env
+
+
+def make_env_factory(
+    config: SimConfig | None = None,
+    opponent: OpponentPolicy | str = "stationary",
+    seed: int | None = None,
+    render_mode: str | None = None,
+) -> EnvFactory:
+    """Create a picklable BeybladeEnv factory suitable for SubprocVecEnv."""
+    return EnvFactory(
+        config=config,
+        opponent=opponent,
+        seed=seed,
+        render_mode=render_mode,
+    )
+

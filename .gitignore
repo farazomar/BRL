@@ -5,6 +5,15 @@ build/
 dist/
 wheels/
 *.egg-info
+.pytest_cache/
 
 # Virtual environments
 .venv
+
+# macOS metadata
+.DS_Store
+
+# Training artifacts
+models/
+runs/
+logs/
