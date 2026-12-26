@@ -19,7 +19,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv,
 
 from beyblade_rl.config import LaunchZones, SimConfig
 from beyblade_rl.env import BeybladeEnv, EnvFactory
-from beyblade_rl.opponents import SCRIPTED_OPPONENTS
+from beyblade_rl.opponents import SCRIPTED_OPPONENTS, OpponentPolicy
 from beyblade_rl.sb3_utils import load_ppo
 
 _INFO_KEYWORDS = ("is_win", "is_loss", "is_draw", "battle_elapsed")
@@ -71,7 +71,7 @@ def _make_config(randomize_cursor: bool) -> SimConfig:
 
 def build_vec_env(
     config: SimConfig,
-    opponent: str,
+    opponent: OpponentPolicy | str,
     n_envs: int,
     seed: int,
     launch_only: bool = False,
