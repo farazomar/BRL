@@ -177,10 +177,16 @@ def compute_reward(
     agent_idx: AgentIndex,
     config: SimConfig,
 ) -> float:
-    """Compute anti-exploit reward: spin-drain delta + terminal outcome."""
+    """Compute anti-exploit reward: one-time launch quality + spin-drain delta + outcome."""
     opp_idx = 1 - agent_idx
     rewards = config.rewards
     shaped = rewards.spin_drain_scale * (events.spin_loss[opp_idx] - events.spin_loss[agent_idx])
+    if events.launched_this_step[agent_idx]:
+        # Immediate credit for launch timing; the match outcome is hundreds of steps away.
+        me = state.tops[agent_idx]
+        lz = config.launch_zones
+        launch = lz.timeout_result() if me.launch_timed_out else lz.evaluate(me.launch_cursor)
+        shaped += rewards.launch_spin_scale * launch.spin_ratio
 
     if state.done:
         if state.winner == agent_idx:
@@ -205,8 +211,11 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
         config: SimConfig | None = None,
         opponent: OpponentPolicy | str = "stationary",
         render_mode: str | None = None,
+        launch_only: bool = False,
     ) -> None:
         super().__init__()
+        # Ends the episode at the agent's launch, isolating launch timing for training.
+        self.launch_only = launch_only
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
             raise ValueError(
                 f"Unsupported render_mode {render_mode!r}; expected None or one of "
@@ -223,6 +232,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self._sim = BeybladePhysics(self.config)
         self._state: MatchState = self._sim.get_state()
+        self._events: StepEvents | None = None
         self._renderer: BeybladeRenderer | None = None
 
     def set_opponent(self, opponent: OpponentPolicy | str) -> None:
@@ -257,6 +267,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
 
         sim_seed = int(self.np_random.integers(0, 2**31 - 1))
         self._state = self._sim.reset(seed=sim_seed)
+        self._events = None
         self._opponent.reset(self.np_random)
         if self._renderer is not None:
             self._renderer.reset_visuals()
@@ -281,10 +292,13 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
 
         opp_action = self._opponent.act(self._state, 1, self.config)
         self._state, events = self._sim.step(act, opp_action)
+        self._events = events
 
         obs = build_observation(self._state, 0, self.config)
         reward = compute_reward(self._state, events, 0, self.config)
-        terminated = bool(self._state.terminated)
+        terminated = bool(self._state.terminated) or (
+            self.launch_only and self._state.tops[0].launched
+        )
         truncated = bool(self._state.truncated)
         info = self._build_info(self._state, events)
 
@@ -299,7 +313,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
             from beyblade_rl.renderer import BeybladeRenderer
 
             self._renderer = BeybladeRenderer(self.config)
-        return self._renderer.render(self._state, mode=self.render_mode)
+        return self._renderer.render(self._state, events=self._events, mode=self.render_mode)
 
     def close(self) -> None:
         if self._renderer is not None:
@@ -316,7 +330,9 @@ class EnvFactory:
         opponent: OpponentPolicy | str = "stationary",
         seed: int | None = None,
         render_mode: str | None = None,
+        launch_only: bool = False,
     ) -> None:
+        self.launch_only = launch_only
         self.config = config if config is not None else SimConfig()
         self.opponent = opponent
         self.seed = seed
@@ -327,6 +343,7 @@ class EnvFactory:
             config=self.config,
             opponent=self.opponent,
             render_mode=self.render_mode,
+            launch_only=self.launch_only,
         )
         if self.seed is not None:
             env.reset(seed=self.seed)

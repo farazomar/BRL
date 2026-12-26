@@ -19,6 +19,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv,
 
 from beyblade_rl.config import LaunchZones, SimConfig
 from beyblade_rl.env import BeybladeEnv, EnvFactory
+from beyblade_rl.opponents import SCRIPTED_OPPONENTS
 from beyblade_rl.sb3_utils import load_ppo
 
 _INFO_KEYWORDS = ("is_win", "is_loss", "is_draw", "battle_elapsed")
@@ -34,6 +35,7 @@ class StageSpec:
     randomize_cursor: bool
     learning_rate: float
     timesteps: int
+    launch_only: bool = False
 
 
 @dataclass(frozen=True)
@@ -72,10 +74,11 @@ def build_vec_env(
     opponent: str,
     n_envs: int,
     seed: int,
+    launch_only: bool = False,
 ) -> VecEnv:
     """Build a VecMonitor-wrapped SubprocVecEnv (or DummyVecEnv when n_envs == 1)."""
     factories = [
-        EnvFactory(config=config, opponent=opponent, seed=seed + i)
+        EnvFactory(config=config, opponent=opponent, seed=seed + i, launch_only=launch_only)
         for i in range(n_envs)
     ]
     vec_env: VecEnv
@@ -217,13 +220,26 @@ def _set_learning_rate(model: PPO, new_lr: float) -> None:
 
 
 def build_stages(args: argparse.Namespace) -> list[StageSpec]:
-    """Resolve requested curriculum stages from parsed CLI arguments."""
+    """Resolve requested curriculum stages from parsed CLI arguments.
+
+    Stage L comes first: in full matches launch decisions are too rare a share of
+    the samples for PPO to learn cursor timing, so it trains on launch-only episodes.
+    """
     available: dict[str, StageSpec] = {
+        "l": StageSpec(
+            key="l",
+            name="stage_l_launch",
+            opponent="stationary",
+            randomize_cursor=True,
+            learning_rate=args.lr_l,
+            timesteps=args.stage_l_steps,
+            launch_only=True,
+        ),
         "a": StageSpec(
             key="a",
             name="stage_a_stationary",
             opponent="stationary",
-            randomize_cursor=False,
+            randomize_cursor=True,
             learning_rate=args.lr_a,
             timesteps=args.stage_a_steps,
         ),
@@ -231,14 +247,14 @@ def build_stages(args: argparse.Namespace) -> list[StageSpec]:
             key="b",
             name="stage_b_chaser",
             opponent="chaser",
-            randomize_cursor=False,
+            randomize_cursor=True,
             learning_rate=args.lr_b,
             timesteps=args.stage_b_steps,
         ),
         "c": StageSpec(
             key="c",
-            name="stage_c_rim_avoider",
-            opponent="rim_avoider",
+            name="stage_c_mixed",
+            opponent="mixed",
             randomize_cursor=True,
             learning_rate=args.lr_c,
             timesteps=args.stage_c_steps,
@@ -246,11 +262,11 @@ def build_stages(args: argparse.Namespace) -> list[StageSpec]:
     }
     keys = [part.strip().lower() for part in args.stages.split(",") if part.strip()]
     if not keys:
-        raise ValueError("--stages must include at least one of: a, b, c")
+        raise ValueError("--stages must include at least one of: l, a, b, c")
     stages: list[StageSpec] = []
     for key in keys:
         if key not in available:
-            raise ValueError(f"Unknown stage {key!r}; expected a subset of a,b,c")
+            raise ValueError(f"Unknown stage {key!r}; expected a subset of l,a,b,c")
         stages.append(available[key])
     return stages
 
@@ -284,12 +300,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--stages",
-        default="a,b,c",
-        help="Comma-separated curriculum stages to run (default: a,b,c).",
+        default="l,c",
+        help="Comma-separated curriculum stages to run (default: l,c).",
     )
+    parser.add_argument("--stage-l-steps", type=int, default=300_000)
     parser.add_argument("--stage-a-steps", type=int, default=150_000)
     parser.add_argument("--stage-b-steps", type=int, default=250_000)
-    parser.add_argument("--stage-c-steps", type=int, default=500_000)
+    parser.add_argument("--stage-c-steps", type=int, default=900_000)
+    parser.add_argument("--lr-l", type=float, default=3e-4)
     parser.add_argument("--lr-a", type=float, default=3e-4)
     parser.add_argument("--lr-b", type=float, default=2e-4)
     parser.add_argument("--lr-c", type=float, default=1.5e-4)
@@ -359,12 +377,14 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             opponent=stage.opponent,
             n_envs=args.n_envs,
             seed=args.seed + idx * 1000,
+            launch_only=stage.launch_only,
         )
         eval_env = build_vec_env(
             config=stage_cfg,
             opponent=stage.opponent,
             n_envs=1,
             seed=args.seed + 50_000 + idx * 1000,
+            launch_only=stage.launch_only,
         )
 
         try:
@@ -463,28 +483,37 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     if best_stage_path.exists():
         candidates.append(best_stage_path)
 
+    eval_opponents = (
+        SCRIPTED_OPPONENTS if last_stage.opponent == "mixed" else (last_stage.opponent,)
+    )
     eval_results: list[EvalSummary] = []
+    worst_evals: list[EvalSummary] = []
     for cand in candidates:
         cand_model = load_ppo(cand, device=args.device)
-        summary = evaluate_model(
-            model=cand_model,
-            model_path=str(cand),
-            config=eval_cfg,
-            opponent=last_stage.opponent,
-            n_episodes=args.final_eval_episodes,
-            seed=args.seed + 10_000,
-            deterministic=True,
-        )
-        eval_results.append(summary)
-        print(
-            f"[FINAL EVAL] {cand.name} vs {last_stage.opponent} "
-            f"(rand_cursor={last_stage.randomize_cursor}, n={summary.episodes}): "
-            f"win={summary.win_rate:.1%} loss={summary.loss_rate:.1%} draw={summary.draw_rate:.1%} "
-            f"mean_rew={summary.mean_reward:.2f} mean_dur={summary.mean_battle_elapsed:.2f}s "
-            f"reasons={summary.termination_reasons} zones={summary.launch_zones}"
-        )
+        cand_evals: list[EvalSummary] = []
+        for opponent in eval_opponents:
+            summary = evaluate_model(
+                model=cand_model,
+                model_path=str(cand),
+                config=eval_cfg,
+                opponent=opponent,
+                n_episodes=args.final_eval_episodes,
+                seed=args.seed + 10_000,
+                deterministic=True,
+            )
+            cand_evals.append(summary)
+            print(
+                f"[FINAL EVAL] {cand.name} vs {opponent} "
+                f"(rand_cursor={last_stage.randomize_cursor}, n={summary.episodes}): "
+                f"win={summary.win_rate:.1%} loss={summary.loss_rate:.1%} draw={summary.draw_rate:.1%} "
+                f"mean_rew={summary.mean_reward:.2f} mean_dur={summary.mean_battle_elapsed:.2f}s "
+                f"reasons={summary.termination_reasons} zones={summary.launch_zones}"
+            )
+        eval_results.extend(cand_evals)
+        worst_evals.append(min(cand_evals, key=lambda r: (r.win_rate, r.mean_reward)))
 
-    winner_eval = max(eval_results, key=lambda r: (r.win_rate, r.mean_reward))
+    # Rank candidates by their weakest matchup so one exploited bot cannot hide failures.
+    winner_eval = max(worst_evals, key=lambda r: (r.win_rate, r.mean_reward))
     top_best_path = save_dir / "best_model.zip"
     shutil.copy2(winner_eval.model_path, top_best_path)
 

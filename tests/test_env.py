@@ -9,8 +9,8 @@ import pytest
 from gymnasium.utils.env_checker import check_env
 
 from beyblade_rl import Beyblade, BeybladePhysics, LaunchZones, SimConfig, Stadium
-from beyblade_rl.env import OBS_DIM, BeybladeEnv, build_observation, compute_reward
-from beyblade_rl.opponents import ChaserBot, RimAvoiderBot, StationaryBot, make_opponent
+from beyblade_rl.env import OBS_DIM, BeybladeEnv, EnvFactory, build_observation, compute_reward
+from beyblade_rl.opponents import ChaserBot, MixedBot, RimAvoiderBot, StationaryBot, make_opponent
 from beyblade_rl.physics import StepEvents
 
 
@@ -243,3 +243,88 @@ def test_env_full_rollout_obs_bounds_and_set_opponent() -> None:
             env.step(np.array([float("nan"), 0.0, 0.0], dtype=np.float32))
     finally:
         env.close()
+
+
+def test_mixed_bot_samples_every_opponent_reproducibly() -> None:
+    def draws(seed: int) -> list[str]:
+        bot = make_opponent("mixed")
+        assert isinstance(bot, MixedBot)
+        rng = np.random.default_rng(seed)
+        names = []
+        for _ in range(60):
+            bot.reset(rng)
+            names.append(type(bot._active).__name__)
+        return names
+
+    assert set(draws(0)) == {"StationaryBot", "ChaserBot", "RimAvoiderBot"}
+    assert draws(0) == draws(0)
+
+
+def test_env_render_forwards_collision_events() -> None:
+    env = BeybladeEnv(opponent="chaser", render_mode="rgb_array")
+    attacker = ChaserBot()
+    try:
+        env.reset(seed=0)
+        env.render()
+        done = False
+        while not done:
+            _, _, terminated, truncated, info = env.step(attacker.act(env._state, 0, env.config))
+            env.render()
+            if info["beyblade_collisions"] > 0:
+                assert env._renderer is not None
+                assert env._renderer._collision_flash > 0
+                return
+            done = terminated or truncated
+        pytest.fail("Episode ended without a Beyblade collision")
+    finally:
+        env.close()
+
+
+def test_launch_only_env_ends_at_agent_launch() -> None:
+    hold = np.array([0.0, 0.0, -1.0], dtype=np.float32)
+    fire = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+    env = EnvFactory(opponent="stationary", seed=0, launch_only=True)()
+    full = BeybladeEnv(opponent="stationary")
+    try:
+        env.reset(seed=0)
+        _, _, terminated, _, _ = env.step(hold)
+        assert not terminated
+        _, reward, terminated, _, info = env.step(fire)
+        assert terminated
+        assert info["launch_zone"] == "red"
+        assert not (info["is_win"] or info["is_loss"] or info["is_draw"])
+        assert reward > 0.0
+
+        full.reset(seed=0)
+        _, _, terminated, _, _ = full.step(fire)
+        assert not terminated
+    finally:
+        env.close()
+        full.close()
+
+
+def test_launch_reward_ranks_zones_and_is_paid_once() -> None:
+    cfg = SimConfig()
+
+    def launch_reward(cursor: float) -> float:
+        sim = BeybladePhysics(cfg)
+        sim.reset(seed=0)
+        sim._launch_cursor[0] = cursor
+        state, events = sim.step([0.0, 0.0, 1.0], [0.0, 0.0, -1.0])
+        first = compute_reward(state, events, 0, cfg)
+        state, events = sim.step([0.0, 0.0, 1.0], [0.0, 0.0, -1.0])
+        assert compute_reward(state, events, 0, cfg) == pytest.approx(0.0)
+        return first
+
+    assert launch_reward(0.0) == pytest.approx(cfg.rewards.launch_spin_scale)
+    assert launch_reward(0.0) > launch_reward(0.4) > launch_reward(0.9) > 0.0
+
+    # Waiting out the timer pays the least.
+    sim = BeybladePhysics(cfg)
+    sim.reset(seed=0)
+    events = None
+    while not sim.get_state().tops[0].launched:
+        _, events = sim.step([0.0, 0.0, -1.0], [0.0, 0.0, -1.0])
+    assert events is not None
+    timeout = compute_reward(sim.get_state(), events, 0, cfg)
+    assert timeout == pytest.approx(cfg.rewards.launch_spin_scale * cfg.launch_zones.timeout_spin_ratio)

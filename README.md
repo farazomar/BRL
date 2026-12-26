@@ -24,7 +24,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture 
 ### Action Space & Rewards
 
 - **Action space:** Flat `Box(-1.0, 1.0, shape=(3,))` representing `[ax, ay, launch_trigger]` (compatible with SB3 PPO without `Dict`/`Tuple` spaces).
-- **Anti-exploit rewards:** Terminal `+10` win / `-10` loss / `-2` draw plus a small shaped spin-drain delta (`spin_drain_scale * (opp_spin_loss - self_spin_loss)`), with no per-step survival bonus.
+- **Anti-exploit rewards:** Terminal `+10` win / `-10` loss / `-2` draw plus a one-time launch-quality reward (`launch_spin_scale * spin_ratio`) and a small shaped spin-drain delta (`spin_drain_scale * (opp_spin_loss - self_spin_loss)`), with no per-step survival bonus.
 
 ## Tech Stack
 
@@ -65,16 +65,20 @@ Controls: `Space` launch / next match, `WASD` or Arrow keys to steer, `V` toggle
 
 ### Train PPO Curriculum (Phase 4)
 
-Train `PPO("MlpPolicy")` on CPU across Stage A (`stationary`), Stage B (`chaser`), and Stage C (`rim_avoider` with randomized launch cursor start & speed):
+Train `PPO("MlpPolicy")` on CPU in two stages, both with randomized launch cursor start & speed:
+
+- **Stage L (`l`):** launch-only episodes that end when the agent launches, so PPO learns cursor timing.
+- **Stage C (`c`):** full matches against `stationary`, `chaser`, and `rim_avoider`, drawn at random each episode.
+
+Single-bot stages `a` (`stationary`) and `b` (`chaser`) remain available through `--stages`.
 
 ```bash
 .venv/bin/python scripts/train_ppo.py \
   --n-envs 8 \
   --save-dir models/ppo_curriculum \
   --tb-log runs/ppo_curriculum \
-  --stage-a-steps 150000 \
-  --stage-b-steps 250000 \
-  --stage-c-steps 500000 \
+  --stage-l-steps 300000 \
+  --stage-c-steps 900000 \
   --final-eval-episodes 100
 ```
 
@@ -157,6 +161,6 @@ BRL/
 - [x] **Phase 1 (Pure 2D Physics):** Implement `physics.py` and `tests/test_physics.py` invariant tests.
 - [x] **Phase 2 (Manual Playtest):** Implement `renderer.py`, `scripts/play_human.py`, and headless/video-init tests (`23/23` passing).
 - [x] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `BeybladeEnv` in `env.py`; zero `check_env` warnings and `~34k steps/s` single-worker headless FPS.
-- [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 900k steps in ~2 min on 8 CPU workers (`~9k steps/s`), achieving **100% win rate** (100/100 Ring-Outs) vs. `RimAvoiderBot` with randomized cursor (spot-check noted Red-launch overfitting to `RimAvoiderBot`, to be addressed via mixed opponent pool / Phase 5 self-play).
+- [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 1.2M steps (launch-only stage, then a mixed bot pool). On 300 held-out matches per bot with randomized cursor, the seed-42 model wins 84% vs. `StationaryBot`, 88% vs. `ChaserBot`, and 82% vs. `RimAvoiderBot`, launching Green 83% of the time. A second training seed scored 85% / 76% / 73%.
 - [ ] **Phase 5 (Self-Play):** Wrap `physics.py` in a PettingZoo `ParallelEnv`, train against a frozen snapshot pool, and rank generations via Elo in `eval_tournament.py`.
 - [ ] **Phase 6 (Optional Polish / 3D):** Human vs. AI mode, arena presets, GIF highlights, CI, or optional `mujoco==4.2.0` backend.
