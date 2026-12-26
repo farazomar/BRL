@@ -223,6 +223,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
 
         self._sim = BeybladePhysics(self.config)
         self._state: MatchState = self._sim.get_state()
+        self._events: StepEvents | None = None
         self._renderer: BeybladeRenderer | None = None
 
     def set_opponent(self, opponent: OpponentPolicy | str) -> None:
@@ -257,6 +258,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
 
         sim_seed = int(self.np_random.integers(0, 2**31 - 1))
         self._state = self._sim.reset(seed=sim_seed)
+        self._events = None
         self._opponent.reset(self.np_random)
         if self._renderer is not None:
             self._renderer.reset_visuals()
@@ -281,6 +283,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
 
         opp_action = self._opponent.act(self._state, 1, self.config)
         self._state, events = self._sim.step(act, opp_action)
+        self._events = events
 
         obs = build_observation(self._state, 0, self.config)
         reward = compute_reward(self._state, events, 0, self.config)
@@ -299,7 +302,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
             from beyblade_rl.renderer import BeybladeRenderer
 
             self._renderer = BeybladeRenderer(self.config)
-        return self._renderer.render(self._state, mode=self.render_mode)
+        return self._renderer.render(self._state, events=self._events, mode=self.render_mode)
 
     def close(self) -> None:
         if self._renderer is not None:

@@ -11,6 +11,7 @@ from beyblade_rl.config import SimConfig
 from beyblade_rl.physics import MatchState
 
 AgentIndex = Literal[0, 1]
+SCRIPTED_OPPONENTS = ("stationary", "chaser", "rim_avoider")
 _EPS = 1e-9
 
 

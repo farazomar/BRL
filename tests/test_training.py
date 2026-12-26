@@ -96,6 +96,11 @@ def test_train_ppo_and_watch_agent_smoke(tmp_path: Path) -> None:
     parsed = json.loads(summary_file.read_text(encoding="utf-8"))
     assert parsed["selected_eval"]["episodes"] == 3
     assert len(report["stages"]) == 2
+    evals = report["all_final_evals"]
+    assert {e["opponent"] for e in evals} == {"stationary", "chaser", "rim_avoider"}
+    selected = parsed["selected_eval"]
+    peers = [e["win_rate"] for e in evals if e["model_path"] == selected["model_path"]]
+    assert selected["win_rate"] == min(peers)
 
     watch_args = watch_agent.build_arg_parser().parse_args(
         [str(best_model), "--opponent", "rim_avoider", "--randomize-cursor", "--episodes", "2", "--headless"]

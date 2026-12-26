@@ -243,3 +243,23 @@ def test_env_full_rollout_obs_bounds_and_set_opponent() -> None:
             env.step(np.array([float("nan"), 0.0, 0.0], dtype=np.float32))
     finally:
         env.close()
+
+
+def test_env_render_forwards_collision_events() -> None:
+    env = BeybladeEnv(opponent="chaser", render_mode="rgb_array")
+    attacker = ChaserBot()
+    try:
+        env.reset(seed=0)
+        env.render()
+        done = False
+        while not done:
+            _, _, terminated, truncated, info = env.step(attacker.act(env._state, 0, env.config))
+            env.render()
+            if info["beyblade_collisions"] > 0:
+                assert env._renderer is not None
+                assert env._renderer._collision_flash > 0
+                return
+            done = terminated or truncated
+        pytest.fail("Episode ended without a Beyblade collision")
+    finally:
+        env.close()

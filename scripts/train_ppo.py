@@ -19,6 +19,7 @@ from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv,
 
 from beyblade_rl.config import LaunchZones, SimConfig
 from beyblade_rl.env import BeybladeEnv, EnvFactory
+from beyblade_rl.opponents import SCRIPTED_OPPONENTS
 from beyblade_rl.sb3_utils import load_ppo
 
 _INFO_KEYWORDS = ("is_win", "is_loss", "is_draw", "battle_elapsed")
@@ -464,27 +465,33 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         candidates.append(best_stage_path)
 
     eval_results: list[EvalSummary] = []
+    worst_evals: list[EvalSummary] = []
     for cand in candidates:
         cand_model = load_ppo(cand, device=args.device)
-        summary = evaluate_model(
-            model=cand_model,
-            model_path=str(cand),
-            config=eval_cfg,
-            opponent=last_stage.opponent,
-            n_episodes=args.final_eval_episodes,
-            seed=args.seed + 10_000,
-            deterministic=True,
-        )
-        eval_results.append(summary)
-        print(
-            f"[FINAL EVAL] {cand.name} vs {last_stage.opponent} "
-            f"(rand_cursor={last_stage.randomize_cursor}, n={summary.episodes}): "
-            f"win={summary.win_rate:.1%} loss={summary.loss_rate:.1%} draw={summary.draw_rate:.1%} "
-            f"mean_rew={summary.mean_reward:.2f} mean_dur={summary.mean_battle_elapsed:.2f}s "
-            f"reasons={summary.termination_reasons} zones={summary.launch_zones}"
-        )
+        cand_evals: list[EvalSummary] = []
+        for opponent in SCRIPTED_OPPONENTS:
+            summary = evaluate_model(
+                model=cand_model,
+                model_path=str(cand),
+                config=eval_cfg,
+                opponent=opponent,
+                n_episodes=args.final_eval_episodes,
+                seed=args.seed + 10_000,
+                deterministic=True,
+            )
+            cand_evals.append(summary)
+            print(
+                f"[FINAL EVAL] {cand.name} vs {opponent} "
+                f"(rand_cursor={last_stage.randomize_cursor}, n={summary.episodes}): "
+                f"win={summary.win_rate:.1%} loss={summary.loss_rate:.1%} draw={summary.draw_rate:.1%} "
+                f"mean_rew={summary.mean_reward:.2f} mean_dur={summary.mean_battle_elapsed:.2f}s "
+                f"reasons={summary.termination_reasons} zones={summary.launch_zones}"
+            )
+        eval_results.extend(cand_evals)
+        worst_evals.append(min(cand_evals, key=lambda r: (r.win_rate, r.mean_reward)))
 
-    winner_eval = max(eval_results, key=lambda r: (r.win_rate, r.mean_reward))
+    # Rank candidates by their weakest matchup so one exploited bot cannot hide failures.
+    winner_eval = max(worst_evals, key=lambda r: (r.win_rate, r.mean_reward))
     top_best_path = save_dir / "best_model.zip"
     shutil.copy2(winner_eval.model_path, top_best_path)
 
