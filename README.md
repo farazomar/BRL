@@ -35,8 +35,8 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture 
   - `stable-baselines3[extra]==2.9.2` (includes `pygame-ce`, `tensorboard`, `opencv-python`, `pandas`, `matplotlib`)
   - `numpy>=2.0`
   - `pytest>=9.0`
+  - `pettingzoo==1.28.0` (Phase 5)
 - **Planned later phases:**
-  - Phase 5: `pettingzoo==1.28.0`
   - Optional Phase 6: `mujoco==4.2.0`
 
 ## Setup & Usage
@@ -141,7 +141,7 @@ BRL/
 │   ├── opponents.py             # StationaryBot, ChaserBot, RimAvoiderBot (Phase 3)
 │   ├── env.py                   # Gymnasium BeybladeEnv + spawn-safe EnvFactory (Phase 3–4)
 │   ├── sb3_utils.py             # Cross-version SB3 PPO checkpoint loader (Phase 4)
-│   └── multi_agent_env.py       # PettingZoo ParallelEnv for self-play (planned: Phase 5)
+│   └── multi_agent_env.py       # PettingZoo ParallelEnv for self-play (Phase 5)
 ├── scripts/
 │   ├── play_human.py            # Manual playtest CLI (Phase 2)
 │   ├── train_ppo.py             # PPO curriculum trainer with SubprocVecEnv & TensorBoard (Phase 4)
@@ -152,6 +152,7 @@ BRL/
     ├── test_physics.py          # Physics invariants & stability fuzz tests (Phase 1)
     ├── test_renderer.py         # Headless renderer & play_human.py smoke tests (Phase 2)
     ├── test_env.py              # Gymnasium check_env, symmetry & reward tests (Phase 3)
+    ├── test_multi_agent_env.py  # PettingZoo API, seeding, mirror-symmetry & parity tests (Phase 5)
     └── test_training.py         # SubprocVecEnv, train_ppo.py & watch_agent.py smoke tests (Phase 4)
 ```
 
@@ -162,5 +163,5 @@ BRL/
 - [x] **Phase 2 (Manual Playtest):** Implement `renderer.py`, `scripts/play_human.py`, and headless/video-init tests (`23/23` passing).
 - [x] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `BeybladeEnv` in `env.py`; zero `check_env` warnings and `~34k steps/s` single-worker headless FPS.
 - [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 1.2M steps (launch-only stage, then a mixed bot pool). On 300 held-out matches per bot with randomized cursor, the seed-42 model wins 84% vs. `StationaryBot`, 88% vs. `ChaserBot`, and 82% vs. `RimAvoiderBot`, launching Green 83% of the time. A second training seed scored 85% / 76% / 73%.
-- [ ] **Phase 5 (Self-Play):** Wrap `physics.py` in a PettingZoo `ParallelEnv`, train against a frozen snapshot pool, and rank generations via Elo in `eval_tournament.py`.
+- [ ] **Phase 5 (Self-Play):** `BeybladeParallelEnv` is done and passes `parallel_api_test`. Remaining: train against a frozen snapshot pool, and rank generations via Elo in `eval_tournament.py`.
 - [ ] **Phase 6 (Optional Polish / 3D):** Human vs. AI mode, arena presets, GIF highlights, CI, or optional `mujoco==4.2.0` backend.

@@ -12,6 +12,7 @@ dependencies = [
     "stable-baselines3[extra]==2.9.2",
     "numpy>=2.0",
     "pytest>=9.0",
+    "pettingzoo==1.28.0",
 ]
 
 [build-system]
