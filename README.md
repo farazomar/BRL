@@ -55,13 +55,21 @@ Run the test suite:
 
 (Or with `uv`: `uv run pytest -v`.)
 
-Run the interactive manual playtest:
+### Play Against the AI
 
 ```bash
-.venv/bin/python scripts/play_human.py --opponent chaser
+.venv/bin/python scripts/play_human.py
 ```
 
-Controls: `Space` launch / next match, `WASD` or Arrow keys to steer, `V` toggle velocity & force arrows, `R` restart match, `1`/`2`/`3` switch P2 bot (`idle`/`chaser`/`orbit`), `ESC` quit and print summary. Add `--randomize-cursor` to randomize launch cursor start and speed each match.
+A setup screen lets you choose a stadium and an opponent. To skip it, name either one:
+
+```bash
+.venv/bin/python scripts/play_human.py --stadium deep_bowl --opponent hard
+```
+
+- **Stadiums:** `classic`, `four_gates`, `fortress`, `deep_bowl`, `flat_ring`.
+- **Opponents:** `easy` (scripted bot), `medium` (Phase 4 agent), `hard` (self-play agent). The two agents were only trained in `classic`. The practice bots `idle`, `chaser`, and `orbit` are available from the command line.
+- **Controls:** `Space` launch / next match, `WASD` or arrow keys to steer, `V` toggle arrows, `R` restart, `M` match setup, `Esc` quit and print a summary.
 
 ### Train PPO Curriculum (Phase 4)
 
@@ -156,13 +164,17 @@ BRL/
 │   ├── config.py                # Frozen dataclasses: Stadium, Beyblade, LaunchZones, Rewards, SimConfig (Phase 0)
 │   ├── physics.py               # Pure NumPy 2D engine, dt=1/120s (Phase 1)
 │   ├── renderer.py              # pygame-ce visualization (Phase 2)
+│   ├── stadiums.py              # Named stadium presets (Phase 6)
+│   ├── levels.py                # Easy / Medium / Hard opponents (Phase 6)
+│   ├── agents/                  # Bundled agent snapshots for Medium and Hard (Phase 6)
+│   ├── setup_screen.py          # Pre-match stadium & opponent menu (Phase 6)
 │   ├── opponents.py             # StationaryBot, ChaserBot, RimAvoiderBot (Phase 3)
 │   ├── env.py                   # Gymnasium BeybladeEnv + spawn-safe EnvFactory (Phase 3–4)
 │   ├── sb3_utils.py             # Cross-version SB3 PPO checkpoint loader (Phase 4)
 │   ├── multi_agent_env.py       # PettingZoo ParallelEnv for self-play (Phase 5)
 │   └── self_play.py             # Frozen-snapshot opponents, opponent pool & head-to-head matches (Phase 5)
 ├── scripts/
-│   ├── play_human.py            # Manual playtest CLI (Phase 2)
+│   ├── play_human.py            # Human vs. AI game (Phase 2, 6)
 │   ├── train_ppo.py             # PPO curriculum trainer with SubprocVecEnv & TensorBoard (Phase 4)
 │   ├── train_self_play.py       # Self-play trainer over frozen generations (Phase 5)
 │   ├── watch_agent.py           # Live viewer & headless evaluator for PPO checkpoints (Phase 4)
@@ -175,6 +187,7 @@ BRL/
     ├── test_multi_agent_env.py  # PettingZoo API, seeding, mirror-symmetry & parity tests (Phase 5)
     ├── test_self_play.py        # Snapshot parity, pool sampling & trainer smoke tests (Phase 5)
     ├── test_tournament.py       # Elo fit, loop detection & round-robin tests (Phase 5)
+    ├── test_human_vs_ai.py      # Stadium, level, setup screen & full-session tests (Phase 6)
     └── test_training.py         # SubprocVecEnv, train_ppo.py & watch_agent.py smoke tests (Phase 4)
 ```
 

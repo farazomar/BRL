@@ -12,8 +12,9 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import numpy as np
 import pygame
 
-from beyblade_rl.config import SimConfig, ZoneName
+from beyblade_rl.config import SimConfig, Stadium, ZoneName
 from beyblade_rl.physics import MatchState, StepEvents
+from beyblade_rl.stadiums import STADIUM_PRESETS, StadiumPreset
 
 RenderMode = Literal["human", "rgb_array"]
 
@@ -21,9 +22,7 @@ RenderMode = Literal["human", "rgb_array"]
 _BG_COLOR = (14, 18, 28)
 _SIDEBAR_BG = (20, 25, 38)
 _SIDEBAR_BORDER = (46, 56, 78)
-_ARENA_OUTER = (28, 36, 54)
 _ARENA_MID = (36, 46, 68)
-_ARENA_INNER = (44, 56, 82)
 _CONTOUR_COLOR = (68, 86, 120)
 _CENTER_TICK_COLOR = (90, 112, 150)
 _WALL_COLOR = (182, 200, 228)
@@ -51,6 +50,14 @@ _ZONE_COLORS: dict[ZoneName, tuple[int, int, int]] = {
 
 _TRAIL_MAXLEN = 28
 _SIDEBAR_WIDTH = 320
+
+DEFAULT_CONTROLS = (
+    "SPACE        Launch / Next",
+    "WASD/Arrows  Steer in Battle",
+    "V            Toggle Vectors",
+    "R            Restart Match",
+    "ESC          Quit & Summary",
+)
 
 
 def _merge_solid_arc_intervals(
@@ -107,7 +114,11 @@ class BeybladeRenderer:
         height: int = 720,
         show_vectors: bool = True,
         title: str = "Beyblade RL",
+        preset: StadiumPreset | None = None,
+        controls: tuple[str, ...] = DEFAULT_CONTROLS,
+        human_player: bool = True,
     ) -> None:
+        """`preset` sets the arena colours; `human_player` shows launch and steering hints."""
         if width < 640 or height < 480:
             raise ValueError(f"Window must be at least 640x480, got {width}x{height}")
         self.config = config
@@ -115,6 +126,9 @@ class BeybladeRenderer:
         self.height = height
         self.show_vectors = show_vectors
         self.title = title
+        self._preset = preset if preset is not None else STADIUM_PRESETS["classic"]
+        self._controls = controls
+        self._human_player = human_player
 
         self._sidebar_x = width - _SIDEBAR_WIDTH
         arena_w = self._sidebar_x
@@ -270,20 +284,24 @@ class BeybladeRenderer:
             pygame.draw.circle(surface, glow_color, (cx, cy), rad + 10, width=3)
 
         # Concave bowl radial shading (darker outer lip -> lighter center basin).
+        rim, center = self._preset.rim_color, self._preset.center_color
         layers = 14
         for idx in range(layers):
             t = idx / (layers - 1)
             r = int(rad * (1.0 - t * 0.88))
             color = (
-                int(_ARENA_OUTER[0] + (_ARENA_INNER[0] - _ARENA_OUTER[0]) * t),
-                int(_ARENA_OUTER[1] + (_ARENA_INNER[1] - _ARENA_OUTER[1]) * t),
-                int(_ARENA_OUTER[2] + (_ARENA_INNER[2] - _ARENA_OUTER[2]) * t),
+                int(rim[0] + (center[0] - rim[0]) * t),
+                int(rim[1] + (center[1] - rim[1]) * t),
+                int(rim[2] + (center[2] - rim[2]) * t),
             )
             pygame.draw.circle(surface, color, (cx, cy), r)
 
-        # Concentric bowl contour rings and center crosshair.
-        for frac in (0.2, 0.4, 0.6, 0.8):
-            pygame.draw.circle(surface, _CONTOUR_COLOR, (cx, cy), int(rad * frac), width=1)
+        # Concentric contour rings (closer together in a steeper bowl) and center crosshair.
+        rings = max(1, round(4 * stadium.bowl_stiffness / Stadium.bowl_stiffness))
+        for k in range(1, rings + 1):
+            pygame.draw.circle(
+                surface, _CONTOUR_COLOR, (cx, cy), int(rad * k / (rings + 1)), width=1
+            )
         cross = int(rad * 0.08)
         pygame.draw.line(surface, _CENTER_TICK_COLOR, (cx - cross, cy), (cx + cross, cy), 1)
         pygame.draw.line(surface, _CENTER_TICK_COLOR, (cx, cy - cross), (cx, cy + cross), 1)
@@ -620,11 +638,11 @@ class BeybladeRenderer:
                 border_radius=3,
             )
         y += 12
-        hint = (
-            "Press SPACE in GREEN zone!"
-            if state.phase == 0 and not state.tops[0].launched
-            else ("Waiting for launch..." if state.phase == 0 else "Steer with WASD / Arrows")
-        )
+        if state.phase == 0:
+            aiming = self._human_player and not state.tops[0].launched
+            hint = "Press SPACE in GREEN zone!" if aiming else "Waiting for launch..."
+        else:
+            hint = "Steer with WASD / Arrows" if self._human_player else ""
         h_surf = self._font_tiny.render(hint, True, _TEXT_SECONDARY)
         surface.blit(h_surf, (x, y))
         y += 26
@@ -634,16 +652,8 @@ class BeybladeRenderer:
         pygame.draw.line(surface, _SIDEBAR_BORDER, (x, controls_y - 10), (x + inner_w, controls_y - 10), 1)
         c_title = self._font_small.render("CONTROLS", True, _TEXT_PRIMARY)
         surface.blit(c_title, (x, controls_y))
-        lines = (
-            "SPACE        Launch / Next",
-            "WASD/Arrows  Steer in Battle",
-            "V            Toggle Vectors",
-            "R            Restart Match",
-            "1 / 2 / 3    P2 Bot Mode",
-            "ESC          Quit & Summary",
-        )
         cy = controls_y + 22
-        for line_text in lines:
+        for line_text in self._controls:
             l_surf = self._font_tiny.render(line_text, True, _TEXT_MUTED)
             surface.blit(l_surf, (x, cy))
             cy += 17

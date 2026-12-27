@@ -179,7 +179,17 @@ def run_gui(
     model_name = Path(model_path).name
     sim = BeybladePhysics(config)
     opponent = make_opponent(opponent_name)
-    renderer = BeybladeRenderer(config, title=f"Beyblade RL — Watch {model_name}")
+    renderer = BeybladeRenderer(
+        config,
+        title=f"Beyblade RL — Watch {model_name}",
+        controls=(
+            "SPACE        Next Match",
+            "V            Toggle Vectors",
+            "R            Replay Match",
+            "ESC          Quit & Summary",
+        ),
+        human_player=False,
+    )
     clock = pygame.time.Clock()
     stats = AgentEvalStats()
 
