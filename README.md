@@ -6,7 +6,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture 
 
 ## Core Environment Rules
 
-1. **Identical tops:** Every Beyblade shares identical mass, radius, linear drag, restitution, max spin, and decay coefficients (defined in the frozen `Beyblade` dataclass).
+1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. Builds are in the physics engine only for now: the game and training still use 5/5/5.
 2. **Launch-timing phase (`phase = 0`):** An oscillating cursor moves across Red / Yellow / Green zones in `[-1, 1]`. A hard timeout forces a weak Red launch if expired (`spin_ratio = 0.35`, `speed_ratio = 0.50`).
 3. **Battle phase (`phase = 1`):**
    - Motion is driven by the concave stadium bowl restoring force toward `(0, 0)` plus a bounded steering force (`magnitude <= 1.0`, normalized so diagonals gain no extra thrust). Aligned steering accelerates the top; perpendicular steering curves its trajectory smoothly.
@@ -162,6 +162,7 @@ BRL/
 ├── src/beyblade_rl/
 │   ├── __init__.py              # Package exports (Phase 0–1)
 │   ├── config.py                # Frozen dataclasses: Stadium, Beyblade, LaunchZones, Rewards, SimConfig (Phase 0)
+│   ├── builds.py                # ATK / DEF / STA builds, traits & attack patterns (Phase 6)
 │   ├── physics.py               # Pure NumPy 2D engine, dt=1/120s (Phase 1)
 │   ├── renderer.py              # pygame-ce visualization (Phase 2)
 │   ├── stadiums.py              # Named stadium presets (Phase 6)
@@ -181,6 +182,7 @@ BRL/
 │   └── eval_tournament.py       # Round-robin Elo tournament over generations & bots (Phase 5)
 └── tests/
     ├── test_config.py           # Config defaults, immutability, launch-zone & validation tests (Phase 0)
+    ├── test_builds.py           # Build rules, stat effects, patterns & 5/5/5 parity tests (Phase 6)
     ├── test_physics.py          # Physics invariants & stability fuzz tests (Phase 1)
     ├── test_renderer.py         # Headless renderer & play_human.py smoke tests (Phase 2)
     ├── test_env.py              # Gymnasium check_env, symmetry & reward tests (Phase 3)

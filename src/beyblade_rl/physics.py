@@ -8,6 +8,7 @@ from typing import Literal
 
 import numpy as np
 
+from beyblade_rl.builds import NEUTRAL_BUILD, Build
 from beyblade_rl.config import LaunchResult, SimConfig, ZoneName
 
 Phase = Literal[0, 1]
@@ -96,8 +97,13 @@ class StepEvents:
 class BeybladePhysics:
     """Pure-NumPy 2-phase Beyblade stadium physics simulation."""
 
-    def __init__(self, config: SimConfig | None = None) -> None:
+    def __init__(
+        self,
+        config: SimConfig | None = None,
+        builds: tuple[Build, Build] = (NEUTRAL_BUILD, NEUTRAL_BUILD),
+    ) -> None:
         self.config: SimConfig = config if config is not None else SimConfig()
+        self._set_builds(builds)
         self._rng: np.random.Generator = np.random.default_rng()
 
         self._phase: Phase = 0
@@ -126,8 +132,23 @@ class BeybladePhysics:
 
         self.reset(seed=None)
 
-    def reset(self, seed: int | None = None) -> MatchState:
-        """Reset the match to phase 0 and return a freshly copied snapshot."""
+    @property
+    def builds(self) -> tuple[Build, Build]:
+        """Each player's build for the current match."""
+        return self._builds
+
+    def _set_builds(self, builds: tuple[Build, Build]) -> None:
+        if len(builds) != 2:
+            raise ValueError(f"builds must hold one build per player, got {len(builds)}")
+        self._builds = (builds[0], builds[1])
+        self._traits = (builds[0].traits(), builds[1].traits())
+
+    def reset(
+        self, seed: int | None = None, builds: tuple[Build, Build] | None = None
+    ) -> MatchState:
+        """Reset the match to phase 0, optionally with new builds, and return a snapshot."""
+        if builds is not None:
+            self._set_builds(builds)
         self._rng = np.random.default_rng(seed)
 
         stadium = self.config.stadium
@@ -316,8 +337,9 @@ class BeybladePhysics:
 
             theta = stadium.spawn_angles[i]
             jitter = float(self._rng.uniform(-res.angle_jitter, res.angle_jitter))
-            launch_angle = theta + math.pi * 0.5 + 0.25 + jitter
-            launch_speed = bey.max_launch_speed * res.speed_ratio
+            traits = self._traits[i]
+            launch_angle = theta + math.pi * 0.5 + traits.pattern.launch_angle + jitter
+            launch_speed = bey.max_launch_speed * traits.launch_speed * res.speed_ratio
             self._vel[i, 0] = math.cos(launch_angle) * launch_speed
             self._vel[i, 1] = math.sin(launch_angle) * launch_speed
 
@@ -348,7 +370,10 @@ class BeybladePhysics:
         stadium = self.config.stadium
         bey = self.config.beyblade
         dt = self.config.dt
-        inv_mass = 1.0 / bey.mass
+        traits = self._traits
+        masses = (bey.mass * traits[0].mass, bey.mass * traits[1].mass)
+        # Equals mass / 2 for equal tops.
+        reduced_mass = masses[0] * masses[1] / (masses[0] + masses[1])
         min_dist = 2.0 * bey.radius
 
         # Spin is strictly read-only after launch; action[2] is ignored in battle.
@@ -361,18 +386,24 @@ class BeybladePhysics:
         for _ in range(self.config.substeps_per_step):
             # 1-3. Forces, semi-implicit Euler integration, and passive spin decay.
             for i in range(2):
-                f_bowl = -stadium.bowl_stiffness * self._pos[i]
-                f_steer = steers[i] * bey.max_steer_force
-                f_drag = -bey.linear_drag * self._vel[i]
+                pattern = traits[i].pattern
+                # The bowl and pattern act like gravity: a heavier build falls in just as fast.
+                stiffness = stadium.bowl_stiffness + pattern.center_pull
+                f_bowl = -stiffness * traits[i].mass * self._pos[i]
+                f_steer = steers[i] * (bey.max_steer_force * traits[i].steer_force)
+                f_drag = -(bey.linear_drag + pattern.grip * traits[i].mass) * self._vel[i]
+                swirl = pattern.swirl * traits[i].mass * float(self._spin[i]) / bey.max_spin
+                f_swirl = swirl * np.array([-self._pos[i, 1], self._pos[i, 0]])
 
                 self._bowl_force[i] = f_bowl
                 self._steer_force[i] = f_steer
 
-                self._vel[i] += (f_bowl + f_steer + f_drag) * (inv_mass * dt)
+                self._vel[i] += (f_bowl + f_steer + f_drag + f_swirl) * (1.0 / masses[i] * dt)
                 self._clamp_speed(i)
                 self._pos[i] += self._vel[i] * dt
 
                 decay = (bey.base_spin_decay + bey.linear_spin_decay * float(self._spin[i])) * dt
+                decay *= traits[i].spin_decay
                 self._apply_spin_loss(i, decay, spin_loss)
 
             # 4. Beyblade-vs-Beyblade collision.
@@ -397,10 +428,9 @@ class BeybladePhysics:
                     approach_1 = max(0.0, float(np.dot(self._vel[1], -normal)))
                     bias = (approach_0 - approach_1) / (approach_0 + approach_1 + _EPS)
 
-                    impulse = 0.5 * bey.mass * (1.0 + bey.restitution) * closing_speed
-                    dv = impulse * inv_mass * normal
-                    self._vel[0] -= dv
-                    self._vel[1] += dv
+                    impulse = reduced_mass * (1.0 + bey.restitution) * closing_speed
+                    self._vel[0] -= impulse * (1.0 / masses[0]) * normal
+                    self._vel[1] += impulse * (1.0 / masses[1]) * normal
                     self._clamp_speed(0)
                     self._clamp_speed(1)
 
@@ -410,6 +440,8 @@ class BeybladePhysics:
                     )
                     drop_0 = base_drop * (1.0 - bey.attacker_advantage * bias)
                     drop_1 = base_drop * (1.0 + bey.attacker_advantage * bias)
+                    drop_0 *= traits[1].damage_dealt * traits[0].damage_taken
+                    drop_1 *= traits[0].damage_dealt * traits[1].damage_taken
                     self._apply_spin_loss(0, drop_0, spin_loss)
                     self._apply_spin_loss(1, drop_1, spin_loss)
                     beyblade_collisions += 1
@@ -440,6 +472,7 @@ class BeybladePhysics:
                                 bey.wall_spin_loss_base
                                 + bey.wall_spin_loss_speed_coeff * v_rad
                             )
+                            wall_drop *= traits[i].damage_taken
                             self._apply_spin_loss(i, wall_drop, spin_loss)
                             wall_collisions[i] += 1
 
