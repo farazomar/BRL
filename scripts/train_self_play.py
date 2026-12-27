@@ -26,7 +26,10 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--generations", type=int, default=10)
     parser.add_argument("--steps-per-gen", type=int, default=100_000)
     parser.add_argument("--n-envs", type=int, default=8)
-    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--lr", type=float, default=1e-4,
+                        help="Learning rate for the first generation.")
+    parser.add_argument("--lr-final", type=float, default=None,
+                        help="Rate for the last generation, reached linearly (default: --lr).")
     parser.add_argument("--ent-coef", type=float, default=0.0)
     parser.add_argument("--steer-std", type=float, default=0.3,
                         help="Upper limit on the initial steering noise (std).")
@@ -40,11 +43,20 @@ def build_arg_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def generation_lr(gen: int, generations: int, lr: float, lr_final: float | None) -> float:
+    """Return the learning rate for 1-based generation `gen`, interpolated linearly."""
+    if lr_final is None or generations == 1:
+        return lr
+    return lr + (lr_final - lr) * (gen - 1) / (generations - 1)
+
+
 def train(args: argparse.Namespace) -> dict[str, Any]:
     if args.generations < 1:
         raise ValueError("--generations must be >= 1")
     if args.steer_std <= 0.0:
         raise ValueError("--steer-std must be > 0")
+    if args.lr <= 0.0 or (args.lr_final is not None and args.lr_final <= 0.0):
+        raise ValueError("--lr and --lr-final must be > 0")
     save_dir = Path(args.save_dir)
     if any(save_dir.glob(SNAPSHOT_GLOB)):
         raise FileExistsError(f"{save_dir} already holds a self-play run; pick another --save-dir")
@@ -89,13 +101,15 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         model = load_ppo(args.init, env=env, device=args.device, tensorboard_log=args.tb_log)
         model.verbose = 0
         model.set_random_seed(args.seed)
-        _set_learning_rate(model, args.lr)
         model.ent_coef = args.ent_coef
         # Snapshots and evals play without noise. With a std near 1 PPO improves only the
         # noisy policy, and the deterministic one it is judged by gets worse.
         with torch.no_grad():
             model.policy.log_std[:2].clamp_(max=math.log(args.steer_std))
         for gen in range(1, args.generations + 1):
+            _set_learning_rate(
+                model, generation_lr(gen, args.generations, args.lr, args.lr_final)
+            )
             model.learn(args.steps_per_gen, tb_log_name="self_play", reset_num_timesteps=gen == 1)
             model.save(save_dir / f"gen_{gen:03d}.zip")
             save_snapshot(model, save_dir / f"gen_{gen:03d}.npz")

@@ -90,7 +90,8 @@ def test_train_self_play_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     out = tmp_path / "sp"
     args = script.build_arg_parser().parse_args(
         ["--init", str(init), "--save-dir", str(out), "--tb-log", str(tmp_path / "tb"),
-         "--generations", "2", "--steps-per-gen", "2048", "--n-envs", "2", "--eval-matches", "2"]
+         "--generations", "2", "--steps-per-gen", "2048", "--n-envs", "2", "--eval-matches", "2",
+         "--lr", "1e-4", "--lr-final", "1e-5"]
     )
     report = script.train(args)
     assert [row["generation"] for row in report["history"]] == [0, 1, 2]
@@ -101,6 +102,13 @@ def test_train_self_play_smoke(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert json.loads((out / "summary.json").read_text())["best_generation"] in (1, 2)
     first, last = np.load(out / "gen_000.npz"), np.load(out / "gen_002.npz")
     assert not np.array_equal(first["w0"], last["w0"])
+    assert [script.generation_lr(g, 3, 1e-4, 1e-5) for g in (1, 2, 3)] == pytest.approx(
+        [1e-4, 5.5e-5, 1e-5]
+    )
+    assert script.generation_lr(3, 3, 1e-4, None) == 1e-4
+    for gen, lr in ((1, 1e-4), (2, 1e-5)):
+        saved = load_ppo(out / f"gen_{gen:03d}.zip", device="cpu")
+        assert saved.policy.optimizer.param_groups[0]["lr"] == pytest.approx(lr)
     steer_std = load_ppo(out / "gen_002.zip", device="cpu").policy.log_std[:2].detach().exp()
     assert float(steer_std.max()) < 0.4  # starts at 1.0 in _model(), capped to 0.3
     with pytest.raises(FileExistsError):
