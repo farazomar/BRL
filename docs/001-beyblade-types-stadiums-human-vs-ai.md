@@ -13,8 +13,8 @@ Before a match, the player chooses a Beyblade, a stadium, and an opponent. The B
 | # | Question | Recommendation |
 | --- | --- | --- |
 | 1 | How are Beyblades chosen? | Four ready-made ones, plus a custom build with 15 points |
-| 2 | How is the attack pattern chosen? | Automatically, from the highest stat |
-| 3 | Can the trained agent file go in the repo? | Yes. It is 84 KB, and without it Human vs. AI only works on a machine that has trained the agent |
+| 2 | How is the attack pattern chosen? | Automatically: a stat of 8 or 9 sets the pattern |
+| 3 | Can the two trained agent files go in the repo? | Yes. They are about 84 KB each, and without it Human vs. AI only works on a machine that has trained the agent |
 | 4 | Are the names fine? | Striker, Bastion, Marathon, Vanguard (original names, not from the Beyblade brand) |
 
 ## What changes in the rules
@@ -34,7 +34,7 @@ Each stat runs from 1 to 9, and the total is always 15.
 | Bastion | Defense | 3 | 8 | 4 | Anchor |
 | Marathon | Stamina | 4 | 3 | 8 | Orbit |
 | Vanguard | Balance | 5 | 5 | 5 | Free |
-| Custom | Your build | 1–9 | 1–9 | 1–9 | From the highest stat |
+| Custom | Your build | 1–9 | 1–9 | 1–9 | Set by a stat of 8 or 9 |
 
 **5 is neutral.** A 5/5/5 Beyblade behaves exactly like today's, so existing results stay comparable.
 
@@ -59,12 +59,12 @@ A pattern is how a Beyblade moves by itself. The player's steering is added on t
 
 | Pattern | Movement | Given when |
 | --- | --- | --- |
-| Rush | Launches inward and sweeps across the arena | ATK is 7 or more |
-| Anchor | Pulled toward the centre and holds it | DEF is 7 or more |
-| Orbit | Launches wide and circles the bowl | STA is 7 or more |
-| Free | Today's movement | No stat reaches 7 |
+| Rush | Launches inward and sweeps across the arena | ATK is 8 or 9 |
+| Anchor | Pulled toward the centre and holds it | DEF is 8 or 9 |
+| Orbit | Launches wide and circles the bowl | STA is 8 or 9 |
+| Free | Today's movement | No stat reaches 8 |
 
-With 15 points, only one stat can reach 7, so there are never ties. The sweeping force fades as spin drops.
+With 15 points, only one stat can reach 8, so there are never ties. The sweeping force fades as spin drops.
 
 ### Stadiums
 
