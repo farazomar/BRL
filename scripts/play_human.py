@@ -1,10 +1,11 @@
-"""Interactive manual playtest script for Beyblade RL (Phase 2)."""
+"""Play Beyblade RL against the trained agents or scripted bots."""
 
 from __future__ import annotations
 
 import argparse
 import os
 from dataclasses import dataclass, field
+from typing import Literal
 
 os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 
@@ -12,10 +13,22 @@ import numpy as np
 import pygame
 
 from beyblade_rl.config import LaunchZones, SimConfig
+from beyblade_rl.levels import LEVELS
 from beyblade_rl.physics import BeybladePhysics, MatchState
 from beyblade_rl.renderer import BeybladeRenderer
+from beyblade_rl.setup_screen import SetupScreen
+from beyblade_rl.stadiums import STADIUM_PRESETS
 
-OPPONENT_MODES = ("idle", "chaser", "orbit")
+OPPONENT_MODES = ("idle", "chaser", "orbit")  # Practice bots, command line only
+
+CONTROLS = (
+    "SPACE        Launch / Next",
+    "WASD/Arrows  Steer in Battle",
+    "V            Toggle Vectors",
+    "R            Restart Match",
+    "M            Match Setup",
+    "ESC          Quit & Summary",
+)
 
 
 @dataclass
@@ -110,12 +123,18 @@ def choose_opponent_action(
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Manual playtest tool for Beyblade RL.")
+    parser = argparse.ArgumentParser(
+        description="Play Beyblade RL against the AI. Without --stadium or --opponent, "
+        "a setup screen lets you choose."
+    )
     parser.add_argument(
         "--opponent",
-        choices=OPPONENT_MODES,
-        default="chaser",
-        help="Player 2 bot mode (default: chaser).",
+        choices=(*LEVELS, *OPPONENT_MODES),
+        default=None,
+        help="AI level (easy, medium, hard) or practice bot.",
+    )
+    parser.add_argument(
+        "--stadium", choices=tuple(STADIUM_PRESETS), default=None, help="Stadium preset."
     )
     parser.add_argument(
         "--seed",
@@ -169,9 +188,96 @@ def _build_hud_info(
     return {
         "MATCH": match_str,
         "SCORE": f"P1 {stats.p1_wins} - P2 {stats.p2_wins} (D {stats.draws})",
-        "P2 BOT": opponent.upper(),
+        "OPPONENT": opponent.upper(),
         "SEED": str(seed),
     }
+
+
+def run_session(
+    args: argparse.Namespace, stadium: str, opponent: str
+) -> Literal["setup", "quit"]:
+    """Play matches in one stadium until the player quits or returns to the setup screen."""
+    preset = STADIUM_PRESETS[stadium]
+    lz = LaunchZones(
+        randomize_cursor_start=args.randomize_cursor,
+        randomize_cursor_speed=args.randomize_cursor,
+    )
+    config = SimConfig(stadium=preset.stadium, launch_zones=lz)
+    sim = BeybladePhysics(config)
+    renderer = BeybladeRenderer(
+        config, title="Beyblade RL — Human vs. AI", preset=preset, controls=CONTROLS
+    )
+    clock = pygame.time.Clock()
+    stats = PlaytestStats()
+    policies = {key: level.make() for key, level in LEVELS.items()}
+
+    seed = args.seed
+    state = sim.reset(seed=seed)
+    recorded_current_match = False
+    events = None
+    outcome: Literal["setup", "quit"] | None = None
+
+    def draw() -> None:
+        hud = _build_hud_info(stats, recorded_current_match, args.matches, opponent, seed)
+        hud["STADIUM"] = preset.label
+        if opponent in LEVELS and not LEVELS[opponent].is_trained_for(stadium):
+            hud["NOTE"] = "AI not trained for this stadium"
+        renderer.render(state, events=events, mode="human", hud_info=hud)
+
+    # Render initial frame before polling pygame events so the video subsystem is initialized.
+    draw()
+    try:
+        while outcome is None:
+            space_pressed = False
+            restart_requested = False
+
+            for ev in pygame.event.get():
+                if ev.type == pygame.QUIT:
+                    outcome = "quit"
+                elif ev.type == pygame.KEYDOWN:
+                    if ev.key == pygame.K_ESCAPE:
+                        outcome = "quit"
+                    elif ev.key == pygame.K_m:
+                        outcome = "setup"
+                    elif ev.key == pygame.K_SPACE:
+                        space_pressed = True
+                    elif ev.key == pygame.K_r:
+                        restart_requested = True
+                    elif ev.key == pygame.K_v:
+                        renderer.show_vectors = not renderer.show_vectors
+            if outcome is not None:
+                break
+
+            if state.done and not recorded_current_match:
+                stats.record(state)
+                recorded_current_match = True
+
+            next_match = state.done and space_pressed
+            if next_match and 0 < args.matches <= stats.matches:
+                outcome = "quit"
+                break
+            if restart_requested or next_match:
+                seed += int(next_match and not restart_requested)
+                state = sim.reset(seed=seed)
+                renderer.reset_visuals()
+                recorded_current_match = False
+                events = None
+            elif not state.done:
+                ax, ay = _read_human_steer(pygame.key.get_pressed())
+                trigger = 1.0 if (state.phase == 0 and space_pressed) else -1.0
+                a0 = np.array([ax, ay, trigger], dtype=np.float64)
+                if opponent in policies:
+                    a1 = policies[opponent].act(state, 1, config)
+                else:
+                    a1 = choose_opponent_action(state, opponent, config)
+                state, events = sim.step(a0, a1)
+
+            draw()
+            clock.tick(args.fps)
+    finally:
+        renderer.close()
+        print(f"{preset.label} vs {opponent}\n{stats.format_summary()}")
+    return outcome
 
 
 def main() -> None:
@@ -181,96 +287,22 @@ def main() -> None:
     if args.matches < 0:
         raise SystemExit("--matches must be >= 0")
 
-    lz = LaunchZones(
-        randomize_cursor_start=args.randomize_cursor,
-        randomize_cursor_speed=args.randomize_cursor,
-    )
-    config = SimConfig(launch_zones=lz)
-    sim = BeybladePhysics(config)
-    renderer = BeybladeRenderer(config, title="Beyblade RL — Manual Playtest")
-    clock = pygame.time.Clock()
-    stats = PlaytestStats()
-
-    opponent = args.opponent
-    seed = args.seed
-    state = sim.reset(seed=seed)
-    renderer.reset_visuals()
-    recorded_current_match = False
-    events = None
-
-    # Render initial frame before polling pygame events so the video subsystem is initialized.
-    renderer.render(
-        state,
-        events=events,
-        mode="human",
-        hud_info=_build_hud_info(stats, recorded_current_match, args.matches, opponent, seed),
-    )
-
-    running = True
+    stadium = args.stadium or "classic"
+    opponent = args.opponent or "hard"
+    # Naming either choice on the command line skips the first setup screen.
+    show_setup = args.stadium is None and args.opponent is None
     try:
-        while running:
-            space_pressed = False
-            restart_requested = False
-
-            for ev in pygame.event.get():
-                if ev.type == pygame.QUIT:
-                    running = False
-                elif ev.type == pygame.KEYDOWN:
-                    if ev.key == pygame.K_ESCAPE:
-                        running = False
-                    elif ev.key == pygame.K_SPACE:
-                        space_pressed = True
-                    elif ev.key == pygame.K_r:
-                        restart_requested = True
-                    elif ev.key == pygame.K_v:
-                        renderer.show_vectors = not renderer.show_vectors
-                    elif ev.key == pygame.K_1:
-                        opponent = "idle"
-                    elif ev.key == pygame.K_2:
-                        opponent = "chaser"
-                    elif ev.key == pygame.K_3:
-                        opponent = "orbit"
-
-            if not running:
-                break
-
-            if restart_requested:
-                state = sim.reset(seed=seed)
-                renderer.reset_visuals()
-                recorded_current_match = False
-                events = None
-            elif state.done:
-                if not recorded_current_match:
-                    stats.record(state)
-                    recorded_current_match = True
-                if space_pressed:
-                    if args.matches > 0 and stats.matches >= args.matches:
-                        running = False
-                    else:
-                        seed += 1
-                        state = sim.reset(seed=seed)
-                        renderer.reset_visuals()
-                        recorded_current_match = False
-                        events = None
-            else:
-                keys = pygame.key.get_pressed()
-                ax, ay = _read_human_steer(keys)
-                trigger = 1.0 if (state.phase == 0 and space_pressed) else -1.0
-                a0 = np.array([ax, ay, trigger], dtype=np.float64)
-                a1 = choose_opponent_action(state, opponent, config)
-                state, events = sim.step(a0, a1)
-
-            renderer.render(
-                state,
-                events=events,
-                mode="human",
-                hud_info=_build_hud_info(stats, recorded_current_match, args.matches, opponent, seed),
-            )
-            clock.tick(args.fps)
+        while True:
+            if show_setup:
+                setup = SetupScreen(stadium, opponent if opponent in LEVELS else "hard")
+                if setup.run(args.fps) == "quit":
+                    return
+                stadium, opponent = setup.stadium, setup.level
+            if run_session(args, stadium, opponent) == "quit":
+                return
+            show_setup = True
     finally:
-        renderer.close()
         pygame.quit()
-        print(stats.format_summary())
 
 
 if __name__ == "__main__":
