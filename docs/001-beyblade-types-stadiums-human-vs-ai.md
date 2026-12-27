@@ -1,0 +1,167 @@
+# 001: Beyblade Types, Stadiums, and Human vs. AI
+
+**Status:** Proposed. No game code has been written.
+
+## Goal
+
+Before a match, the player chooses a Beyblade, a stadium, and an opponent. The Beyblade's ATK, DEF, and STA decide how it launches, moves, hits, and lasts.
+
+![Mockup of the match setup screen](images/match-setup-mockup.png)
+
+## Decisions needed
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| 1 | How are Beyblades chosen? | Four ready-made ones, plus a custom build with 15 points |
+| 2 | How is the attack pattern chosen? | Automatically, from the highest stat |
+| 3 | Can the trained agent file go in the repo? | Yes. It is 84 KB, and without it Human vs. AI only works on a machine that has trained the agent |
+| 4 | Are the names fine? | Striker, Bastion, Marathon, Vanguard (original names, not from the Beyblade brand) |
+
+## What changes in the rules
+
+- **"Identical tops" ends.** This is core rule 1 in `PROJECT_PLAN.md`. The replacement: every Beyblade spends the same 15 points. The rule is edited when step 2 is built.
+- **The current agent needs retraining.** It cannot see stats or stadium settings. Until step 4 it plays every match as if it were in today's arena with today's Beyblade.
+
+## Design
+
+### Beyblades
+
+Each stat runs from 1 to 9, and the total is always 15.
+
+| Beyblade | Type | ATK | DEF | STA | Pattern |
+| --- | --- | :---: | :---: | :---: | --- |
+| Striker | Attack | 8 | 4 | 3 | Rush |
+| Bastion | Defense | 3 | 8 | 4 | Anchor |
+| Marathon | Stamina | 4 | 3 | 8 | Orbit |
+| Vanguard | Balance | 5 | 5 | 5 | Free |
+| Custom | Your build | 1–9 | 1–9 | 1–9 | From the highest stat |
+
+**5 is neutral.** A 5/5/5 Beyblade behaves exactly like today's, so existing results stay comparable.
+
+### What each stat does
+
+Effect at the lowest (1) and highest (9) value, relative to today's Beyblade. These are starting values to be tuned in step 3.
+
+| Stat | Affects | At 1 | At 9 |
+| --- | --- | :---: | :---: |
+| ATK | Launch speed | -20% | +20% |
+| ATK | Steering force | -15% | +15% |
+| ATK | Spin damage dealt | -30% | +30% |
+| DEF | Weight (harder to push) | -20% | +20% |
+| DEF | Spin damage taken, from hits and walls | +25% | -25% |
+| STA | Spin decay over time | +20% | -20% |
+
+Launch timing still matters: the Green, Yellow, and Red zones set what share of the Beyblade's launch speed and spin is used.
+
+### Attack patterns
+
+A pattern is how a Beyblade moves by itself. The player's steering is added on top.
+
+| Pattern | Movement | Given when |
+| --- | --- | --- |
+| Rush | Launches inward and sweeps across the arena | ATK is 7 or more |
+| Anchor | Pulled toward the centre and holds it | DEF is 7 or more |
+| Orbit | Launches wide and circles the bowl | STA is 7 or more |
+| Free | Today's movement | No stat reaches 7 |
+
+With 15 points, only one stat can reach 7, so there are never ties. The sweeping force fades as spin drops.
+
+### Stadiums
+
+![The five stadium presets](images/stadium-presets.png)
+
+| Stadium | Bowl pull | KO pockets | Wall | Ring-out over the rim |
+| --- | :---: | :---: | :---: | --- |
+| Classic | 3.5 | 2 | 0.65 bounce | Above speed 2.8 |
+| Four Gates | 3.5 | 4, narrower | 0.65 bounce | Above speed 2.8 |
+| Fortress | 3.5 | None | 0.80 bounce | Never |
+| Deep Bowl | 6.0 | 2 | 0.65 bounce | Above speed 2.8 |
+| Flat Ring | 2.2 | 2 | 0.65 bounce | Above speed 2.4 |
+
+All five already run on today's engine with no physics changes. Classic, Deep Bowl, and Flat Ring currently look identical on screen, so the renderer will draw bowl depth and give each stadium its own colours.
+
+### Opponents
+
+| Level | Opponent |
+| --- | --- |
+| Easy | Scripted `ChaserBot` |
+| Medium | Phase 4 agent |
+| Hard | Self-play agent, seed 7, generation 10 |
+
+These levels are provisional until people have played them. Until step 4, the setup screen marks matches outside Classic as "AI not trained for this stadium".
+
+## What a prototype showed
+
+A throwaway prototype tested these numbers before this plan was written.
+
+**The starting stats are not balanced, and the winner depends on who is steering.** Average score over 120 matches, with the same pilot on both sides:
+
+| Matchup | `ChaserBot` | `RimAvoiderBot` | Trained agent |
+| --- | :---: | :---: | :---: |
+| Attack vs. Stamina | 100% | 100% | 12% |
+| Stamina vs. Defense | 0% | 0% | 94% |
+| Defense vs. Attack | 0% | 0% | 56% |
+| Balance vs. Balance (control) | 52% | 45% | 51% |
+
+A second set with stronger attack and weaker stamina was also unbalanced. The bots repeat nearly the same match, which exaggerates their results, so balance must be judged with skilled play.
+
+**The current agent does not handle every stadium.** Win rate over 100 matches, always as Player 1:
+
+| Stadium | vs. `RimAvoiderBot` | vs. `ChaserBot` |
+| --- | :---: | :---: |
+| Classic | 82% | 99% |
+| Four Gates | 69% | 74% |
+| Fortress | **4%** | 98% |
+| Deep Bowl | 90% | 100% |
+| Flat Ring | 51% | 97% |
+
+It relies on ring-outs, which Fortress does not have.
+
+## Implementation steps
+
+Each step is a separate PR and waits for approval before the next one starts.
+
+### Step 1: Human vs. AI and stadium choice
+
+- `stadiums.py` (new): the five presets by name.
+- `play_human.py`: a setup screen with stadium and opponent, plus `--stadium` and `--opponent` options.
+- `renderer.py`: bowl depth and colours per stadium; show only the controls that work in the current window.
+- Add the Medium and Hard agent files to the package.
+
+**Done when:** a person can finish a match against every opponent in every stadium, and the live window has been checked by hand.
+
+### Step 2: Beyblade types in the physics engine
+
+- `builds.py` (new): stats, the 15-point rule, patterns, and the conversion to physics values.
+- `physics.py`: separate values for each player instead of one shared set. Collisions account for weight, and the bowl acts like gravity, so a heavy Beyblade is not pulled in more slowly.
+
+**Done when:** two 5/5/5 Beyblades reproduce today's matches exactly, every stat has a test showing it moves the right value in the right direction, and all existing tests pass.
+
+### Step 3: Selection, custom builds, and balancing
+
+- Setup screen: Beyblade cards, a custom build editor, and the opponent's Beyblade.
+- `scripts/eval_balance.py` (new): plays every type against every other and prints the table.
+- Tune the starting values.
+
+**Done when:** with the trained agent on both sides in Classic, each ready-made type averages 40–60% across the other three, and no single matchup is worse than 30–70%.
+
+### Step 4: Retrain the agent
+
+- `env.py`: a new observation version that adds both players' stats and patterns, and the stadium's settings. The old version stays, so existing agents still load.
+- Train with random types and stadiums, then run self-play.
+- Repeat the balance check with the new agent and retune if needed.
+
+**Done when:** on held-out matches, the agent wins at least 75% against each scripted bot in every stadium, using random types, and the step 3 balance limits still hold.
+
+## Risks
+
+| Risk | Plan |
+| --- | --- |
+| Types cannot be balanced for every skill level | Balance for the trained agent first, then check with human play |
+| Balance shifts after retraining | Step 4 repeats the balance check |
+| One agent cannot learn every stadium | Train on Classic first and add the others gradually |
+| Training results vary by seed, as in Phase 5 | Train at least three seeds and choose by tournament and minimum win rates |
+
+## Not included
+
+Online play, unlockable parts, saved custom builds, sound, and 3D.
