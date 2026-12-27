@@ -99,6 +99,12 @@ Continue from a Phase 4 checkpoint against frozen past generations and the scrip
   --generations 10
 ```
 
+Rank every generation and scripted bot in a round-robin Elo tournament:
+
+```bash
+.venv/bin/python scripts/eval_tournament.py models/self_play --matches 200
+```
+
 Watch or headlessly evaluate a saved checkpoint:
 
 ```bash
@@ -159,7 +165,7 @@ BRL/
 │   ├── train_ppo.py             # PPO curriculum trainer with SubprocVecEnv & TensorBoard (Phase 4)
 │   ├── train_self_play.py       # Self-play trainer over frozen generations (Phase 5)
 │   ├── watch_agent.py           # Live viewer & headless evaluator for PPO checkpoints (Phase 4)
-│   └── eval_tournament.py       # Planned: Phase 5 Elo tournament evaluator
+│   └── eval_tournament.py       # Round-robin Elo tournament over generations & bots (Phase 5)
 └── tests/
     ├── test_config.py           # Config defaults, immutability, launch-zone & validation tests (Phase 0)
     ├── test_physics.py          # Physics invariants & stability fuzz tests (Phase 1)
@@ -167,6 +173,7 @@ BRL/
     ├── test_env.py              # Gymnasium check_env, symmetry & reward tests (Phase 3)
     ├── test_multi_agent_env.py  # PettingZoo API, seeding, mirror-symmetry & parity tests (Phase 5)
     ├── test_self_play.py        # Snapshot parity, pool sampling & trainer smoke tests (Phase 5)
+    ├── test_tournament.py       # Elo fit, loop detection & round-robin tests (Phase 5)
     └── test_training.py         # SubprocVecEnv, train_ppo.py & watch_agent.py smoke tests (Phase 4)
 ```
 
@@ -177,5 +184,5 @@ BRL/
 - [x] **Phase 2 (Manual Playtest):** Implement `renderer.py`, `scripts/play_human.py`, and headless/video-init tests (`23/23` passing).
 - [x] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `BeybladeEnv` in `env.py`; zero `check_env` warnings and `~34k steps/s` single-worker headless FPS.
 - [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 1.2M steps (launch-only stage, then a mixed bot pool). On 300 held-out matches per bot with randomized cursor, the seed-42 model wins 84% vs. `StationaryBot`, 88% vs. `ChaserBot`, and 82% vs. `RimAvoiderBot`, launching Green 83% of the time. A second training seed scored 85% / 76% / 73%.
-- [ ] **Phase 5 (Self-Play):** `BeybladeParallelEnv` is done and passes `parallel_api_test`. `train_self_play.py` trains against a pool of frozen generations plus the scripted bots. On 300 held-out matches per rival, the best run's generation 7 beats the Phase 4 agent 83% of the time and the three bots 85–98%, but progress stalls around generation 5: later generations do not reliably beat each other. Remaining: rank generations via Elo in `eval_tournament.py` and fix the stall.
+- [ ] **Phase 5 (Self-Play):** `BeybladeParallelEnv` is done and passes `parallel_api_test`. `train_self_play.py` trains against a pool of frozen generations plus the scripted bots. On 300 held-out matches per rival, the best run's generation 7 beats the Phase 4 agent 83% of the time and the three bots 85–98%, but progress stalls around generation 5. `eval_tournament.py` (200 matches per pair) rates generations 5–10 at 1176–1234 Elo vs. 888 for the Phase 4 agent and 620–720 for the bots, with no rock-paper-scissors loops: a plateau, not cycling. Remaining: break the plateau so newer generations consistently win.
 - [ ] **Phase 6 (Optional Polish / 3D):** Human vs. AI mode, arena presets, GIF highlights, CI, or optional `mujoco==4.2.0` backend.
