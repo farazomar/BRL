@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. Step 1 is in progress.
+**Status:** Approved on 2026-12-27. Step 1 is merged. Step 2 is in progress.
 
 ## Goal
 
@@ -62,7 +62,7 @@ A pattern is how a Beyblade moves by itself. The player's steering is added on t
 | Pattern | Movement | Given when |
 | --- | --- | --- |
 | Rush | Launches inward and sweeps across the arena | ATK is 8 or 9 |
-| Anchor | Pulled toward the centre and holds it | DEF is 8 or 9 |
+| Anchor | Pulled toward the centre, with extra grip so it settles there | DEF is 8 or 9 |
 | Orbit | Launches wide and circles the bowl | STA is 8 or 9 |
 | Free | Today's movement | No stat reaches 8 |
 

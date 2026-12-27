@@ -4,7 +4,7 @@
 Build a reinforcement learning project where identical Beyblades learn to time launches and steer partially inside a concave stadium using PPO and self-play.
 
 ## Core Environment Rules
-1. **Identical tops:** Every Beyblade shares identical mass, radius, linear drag, restitution, max spin, and decay coefficients.
+1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA. A 5/5/5 build uses the shared mass, drag, launch speed, and decay values unchanged. (Revised 2026-12-27 from "identical tops"; see [plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md).)
 2. **Launch-timing phase (`phase = 0`):** An oscillating cursor moves across Red / Yellow / Green zones in `[-1, 1]` with a hard timeout that forces a weak Red launch if expired.
    - Green (`|cursor| 0.00–0.22`): spin ratio `0.90–1.00`, `100%` launch speed, minimal angle jitter.
    - Yellow (`0.22–0.58`): spin ratio `0.65–0.89`, `75–85%` launch speed, slight jitter.
