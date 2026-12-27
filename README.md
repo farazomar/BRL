@@ -96,7 +96,8 @@ Continue from a Phase 4 checkpoint against frozen past generations and the scrip
 .venv/bin/python scripts/train_self_play.py \
   --init models/ppo_launch/best_model.zip \
   --save-dir models/self_play \
-  --generations 10
+  --generations 10 \
+  --seed 7
 ```
 
 Rank every generation and scripted bot in a round-robin Elo tournament:
@@ -184,5 +185,5 @@ BRL/
 - [x] **Phase 2 (Manual Playtest):** Implement `renderer.py`, `scripts/play_human.py`, and headless/video-init tests (`23/23` passing).
 - [x] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `BeybladeEnv` in `env.py`; zero `check_env` warnings and `~34k steps/s` single-worker headless FPS.
 - [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 1.2M steps (launch-only stage, then a mixed bot pool). On 300 held-out matches per bot with randomized cursor, the seed-42 model wins 84% vs. `StationaryBot`, 88% vs. `ChaserBot`, and 82% vs. `RimAvoiderBot`, launching Green 83% of the time. A second training seed scored 85% / 76% / 73%.
-- [ ] **Phase 5 (Self-Play):** `BeybladeParallelEnv` is done and passes `parallel_api_test`. `train_self_play.py` trains against a pool of frozen generations plus the scripted bots. On 300 held-out matches per rival, the best run's generation 7 beats the Phase 4 agent 83% of the time and the three bots 85–98%, but progress stalls around generation 5. `eval_tournament.py` (200 matches per pair) rates generations 5–10 at 1176–1234 Elo vs. 888 for the Phase 4 agent and 620–720 for the bots, with no rock-paper-scissors loops: a plateau, not cycling. Remaining: break the plateau so newer generations consistently win.
+- [x] **Phase 5 (Self-Play):** Implement `BeybladeParallelEnv`, `self_play.py`, `train_self_play.py`, and `eval_tournament.py`. The chosen agent (constant learning rate, seed 7, generation 10) wins 86% vs. `StationaryBot`, 99% vs. `ChaserBot`, 88% vs. `RimAvoiderBot`, and 82% vs. the Phase 4 starting agent (300 held-out matches each), meeting the revised gate. **Known limitations:** the original gate (newer generations consistently beat older ones) was not met, as progress levels off after about 5 generations, and results vary by training seed. A falling learning rate (`--lr-final 1e-5`) won the generation-10 head-to-head on all three seeds tested, but on seed 7 it did worse against the starting agent (65%) and `StationaryBot` (74%), so it stays optional.
 - [ ] **Phase 6 (Optional Polish / 3D):** Human vs. AI mode, arena presets, GIF highlights, CI, or optional `mujoco==4.2.0` backend.
