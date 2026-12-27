@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Proposed. No game code has been written.
+**Status:** Approved on 2026-12-27. Step 1 is in progress.
 
 ## Goal
 
@@ -8,9 +8,11 @@ Before a match, the player chooses a Beyblade, a stadium, and an opponent. The B
 
 ![Mockup of the match setup screen](images/match-setup-mockup.png)
 
-## Decisions needed
+## Decisions
 
-| # | Question | Recommendation |
+Approved as recommended on 2026-12-27.
+
+| # | Question | Decision |
 | --- | --- | --- |
 | 1 | How are Beyblades chosen? | Four ready-made ones, plus a custom build with 15 points |
 | 2 | How is the attack pattern chosen? | Automatically: a stat of 8 or 9 sets the pattern |
