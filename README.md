@@ -6,7 +6,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture 
 
 ## Core Environment Rules
 
-1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. Builds are in the physics engine only for now: the game and training still use 5/5/5.
+1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. The trained agents have only seen 5/5/5 so far.
 2. **Launch-timing phase (`phase = 0`):** An oscillating cursor moves across Red / Yellow / Green zones in `[-1, 1]`. A hard timeout forces a weak Red launch if expired (`spin_ratio = 0.35`, `speed_ratio = 0.50`).
 3. **Battle phase (`phase = 1`):**
    - Motion is driven by the concave stadium bowl restoring force toward `(0, 0)` plus a bounded steering force (`magnitude <= 1.0`, normalized so diagonals gain no extra thrust). Aligned steering accelerates the top; perpendicular steering curves its trajectory smoothly.
@@ -61,15 +61,35 @@ Run the test suite:
 .venv/bin/python scripts/play_human.py
 ```
 
-A setup screen lets you choose a stadium and an opponent. To skip it, name either one:
+A setup screen lets you choose your Beyblade, a stadium, an opponent, and the opponent's Beyblade. To skip it, name any of them:
 
 ```bash
-.venv/bin/python scripts/play_human.py --stadium deep_bowl --opponent hard
+.venv/bin/python scripts/play_human.py --beyblade striker --stadium deep_bowl --opponent hard --rival bastion
 ```
 
+- **Beyblades:** each spends 15 points on ATK, DEF, and STA. A stat of 8 or 9 sets its attack pattern.
+
+  | Beyblade | ATK / DEF / STA | Pattern |
+  | --- | :---: | --- |
+  | `striker` | 8 / 4 / 3 | Rush: sweeps across the arena |
+  | `bastion` | 3 / 8 / 4 | Anchor: settles in the centre |
+  | `marathon` | 4 / 3 / 8 | Orbit: circles the bowl |
+  | `vanguard` | 5 / 5 / 5 | Free: steering only |
+  | Custom, such as `6/6/3` | 1–9 each, 15 in total | Set by a stat of 8 or 9 |
+
 - **Stadiums:** `classic`, `four_gates`, `fortress`, `deep_bowl`, `flat_ring`.
-- **Opponents:** `easy` (scripted bot), `medium` (Phase 4 agent), `hard` (self-play agent). The two agents were only trained in `classic`. The practice bots `idle`, `chaser`, and `orbit` are available from the command line.
+- **Opponents:** `easy` (scripted bot), `medium` (Phase 4 agent), `hard` (self-play agent). The two agents were only trained in `classic` and do not know about Beyblade types yet, so they may play oddly elsewhere. The practice bots `idle`, `chaser`, and `orbit` are available from the command line.
 - **Controls:** `Space` launch / next match, `WASD` or arrow keys to steer, `V` toggle arrows, `R` restart, `M` match setup, `Esc` quit and print a summary.
+
+### Check Beyblade Balance (Phase 6)
+
+Play every type against every other, with the same agent steering both sides:
+
+```bash
+.venv/bin/python scripts/eval_balance.py --pilot hard --stadium classic
+```
+
+With the Hard agent in Classic, the four types average 48–54% and every matchup is within 30–70%. The other stadiums and pilots are **not balanced yet**: for example, Marathon averages 91% in Fortress. [Plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md) has the full tables.
 
 ### Train PPO Curriculum (Phase 4)
 
@@ -168,7 +188,7 @@ BRL/
 │   ├── stadiums.py              # Named stadium presets (Phase 6)
 │   ├── levels.py                # Easy / Medium / Hard opponents (Phase 6)
 │   ├── agents/                  # Bundled agent snapshots for Medium and Hard (Phase 6)
-│   ├── setup_screen.py          # Pre-match stadium & opponent menu (Phase 6)
+│   ├── setup_screen.py          # Pre-match Beyblade, stadium & opponent menu (Phase 6)
 │   ├── opponents.py             # StationaryBot, ChaserBot, RimAvoiderBot (Phase 3)
 │   ├── env.py                   # Gymnasium BeybladeEnv + spawn-safe EnvFactory (Phase 3–4)
 │   ├── sb3_utils.py             # Cross-version SB3 PPO checkpoint loader (Phase 4)
@@ -177,6 +197,7 @@ BRL/
 ├── scripts/
 │   ├── play_human.py            # Human vs. AI game (Phase 2, 6)
 │   ├── train_ppo.py             # PPO curriculum trainer with SubprocVecEnv & TensorBoard (Phase 4)
+│   ├── eval_balance.py          # Beyblade type balance check (Phase 6)
 │   ├── train_self_play.py       # Self-play trainer over frozen generations (Phase 5)
 │   ├── watch_agent.py           # Live viewer & headless evaluator for PPO checkpoints (Phase 4)
 │   └── eval_tournament.py       # Round-robin Elo tournament over generations & bots (Phase 5)
@@ -190,6 +211,7 @@ BRL/
     ├── test_self_play.py        # Snapshot parity, pool sampling & trainer smoke tests (Phase 5)
     ├── test_tournament.py       # Elo fit, loop detection & round-robin tests (Phase 5)
     ├── test_human_vs_ai.py      # Stadium, level, setup screen & full-session tests (Phase 6)
+    ├── test_eval_balance.py     # Balance limits, averages & side-swap tests (Phase 6)
     └── test_training.py         # SubprocVecEnv, train_ppo.py & watch_agent.py smoke tests (Phase 4)
 ```
 
@@ -201,4 +223,9 @@ BRL/
 - [x] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `BeybladeEnv` in `env.py`; zero `check_env` warnings and `~34k steps/s` single-worker headless FPS.
 - [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 1.2M steps (launch-only stage, then a mixed bot pool). On 300 held-out matches per bot with randomized cursor, the seed-42 model wins 84% vs. `StationaryBot`, 88% vs. `ChaserBot`, and 82% vs. `RimAvoiderBot`, launching Green 83% of the time. A second training seed scored 85% / 76% / 73%.
 - [x] **Phase 5 (Self-Play):** Implement `BeybladeParallelEnv`, `self_play.py`, `train_self_play.py`, and `eval_tournament.py`. The chosen agent (constant learning rate, seed 7, generation 10) wins 86% vs. `StationaryBot`, 99% vs. `ChaserBot`, 88% vs. `RimAvoiderBot`, and 82% vs. the Phase 4 starting agent (300 held-out matches each), meeting the revised gate. **Known limitations:** the original gate (newer generations consistently beat older ones) was not met, as progress levels off after about 5 generations, and results vary by training seed. A falling learning rate (`--lr-final 1e-5`) won the generation-10 head-to-head on all three seeds tested, but on seed 7 it did worse against the starting agent (65%) and `StationaryBot` (74%), so it stays optional.
-- [ ] **Phase 6 (Optional Polish / 3D):** Human vs. AI mode, arena presets, GIF highlights, CI, or optional `mujoco==4.2.0` backend.
+- [ ] **Phase 6 (Beyblade Types, Stadiums, and Human vs. AI):** Follows [plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md); all plans are indexed in [docs/change_summary.md](docs/change_summary.md).
+  - [x] Step 1: Human vs. AI and five stadiums.
+  - [x] Step 2: ATK / DEF / STA builds in the physics engine.
+  - [x] Step 3: Beyblade selection, custom builds, and balancing (Hard agent in Classic).
+  - [ ] Step 4: Retrain the agent for all types and stadiums.
+- [ ] **Later (Optional):** GIF highlights, CI, or an optional `mujoco==4.2.0` backend.

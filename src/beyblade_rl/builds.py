@@ -14,6 +14,15 @@ BUILD_POINTS = 15
 PATTERN_STAT = 8  # Two stats this high exceed BUILD_POINTS, so a pattern is never ambiguous.
 
 
+# Largest change each stat makes, reached at 1 and 9. Tuned with scripts/eval_balance.py.
+ATTACK_LAUNCH_SPEED = 0.24
+ATTACK_STEER_FORCE = 0.12
+ATTACK_DAMAGE = 0.44
+DEFENSE_MASS = 0.17
+DEFENSE_DAMAGE_TAKEN = 0.52
+STAMINA_SPIN_DECAY = 0.08
+
+
 @dataclass(frozen=True)
 class Pattern:
     """How a top moves by itself, before steering."""
@@ -26,9 +35,9 @@ class Pattern:
 
 PATTERNS: dict[PatternName, Pattern] = {
     "free": Pattern(launch_angle=0.25),
-    "rush": Pattern(launch_angle=0.7, swirl=0.6),
-    "anchor": Pattern(launch_angle=0.25, center_pull=0.8, grip=0.5),
-    "orbit": Pattern(launch_angle=0.1, swirl=0.3),
+    "rush": Pattern(launch_angle=0.58, swirl=0.59),
+    "anchor": Pattern(launch_angle=0.25, center_pull=0.46, grip=0.59),
+    "orbit": Pattern(launch_angle=0.1, swirl=0.38),
 }
 
 
@@ -76,12 +85,12 @@ class Build:
         dfn = (self.defense - STAT_NEUTRAL) / span
         sta = (self.stamina - STAT_NEUTRAL) / span
         return Traits(
-            launch_speed=1.0 + 0.20 * atk,
-            steer_force=1.0 + 0.15 * atk,
-            damage_dealt=1.0 + 0.30 * atk,
-            mass=1.0 + 0.20 * dfn,
-            damage_taken=1.0 - 0.25 * dfn,
-            spin_decay=1.0 - 0.20 * sta,
+            launch_speed=1.0 + ATTACK_LAUNCH_SPEED * atk,
+            steer_force=1.0 + ATTACK_STEER_FORCE * atk,
+            damage_dealt=1.0 + ATTACK_DAMAGE * atk,
+            mass=1.0 + DEFENSE_MASS * dfn,
+            damage_taken=1.0 - DEFENSE_DAMAGE_TAKEN * dfn,
+            spin_decay=1.0 - STAMINA_SPIN_DECAY * sta,
             pattern=PATTERNS[self.pattern_name],
         )
 
