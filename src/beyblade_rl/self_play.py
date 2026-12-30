@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
+from beyblade_rl.builds import NEUTRAL_BUILD, Build
 from beyblade_rl.config import SimConfig
 from beyblade_rl.env import AgentIndex, build_observation
 from beyblade_rl.multi_agent_env import to_player_view, to_world_action
@@ -123,8 +124,12 @@ def play_matchup(
     config: SimConfig,
     n_matches: int,
     seed: int,
+    builds: tuple[Build, Build] = (NEUTRAL_BUILD, NEUTRAL_BUILD),
 ) -> MatchupResult:
-    """Play seeded matches, alternating which side `policy` starts on."""
+    """Play seeded matches, alternating which side `policy` starts on.
+
+    `builds` holds the build of `policy`, then of `opponent`.
+    """
     if n_matches < 1:
         raise ValueError(f"n_matches must be >= 1, got {n_matches}")
     sim = BeybladePhysics(config)
@@ -132,7 +137,7 @@ def play_matchup(
     for k in range(n_matches):
         side: AgentIndex = 0 if k % 2 == 0 else 1
         pair = (policy, opponent) if side == 0 else (opponent, policy)
-        state = sim.reset(seed=seed + k)
+        state = sim.reset(seed=seed + k, builds=builds if side == 0 else builds[::-1])
         rng = np.random.default_rng(seed + k)
         for bot in pair:
             bot.reset(rng)

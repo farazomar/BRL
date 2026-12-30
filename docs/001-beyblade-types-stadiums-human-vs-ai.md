@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. Step 1 is merged. Step 2 is in progress.
+**Status:** Approved on 2026-12-27. Steps 1 and 2 are merged. Step 3 is built and meets its balance target; it is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
 
 ## Goal
 
@@ -42,16 +42,16 @@ Each stat runs from 1 to 9, and the total is always 15.
 
 ### What each stat does
 
-Effect at the lowest (1) and highest (9) value, relative to today's Beyblade. These are starting values to be tuned in step 3.
+Effect at the lowest (1) and highest (9) value, relative to today's Beyblade. These are the tuned values from step 3.
 
 | Stat | Affects | At 1 | At 9 |
 | --- | --- | :---: | :---: |
-| ATK | Launch speed | -20% | +20% |
-| ATK | Steering force | -15% | +15% |
-| ATK | Spin damage dealt | -30% | +30% |
-| DEF | Weight (harder to push) | -20% | +20% |
-| DEF | Spin damage taken, from hits and walls | +25% | -25% |
-| STA | Spin decay over time | +20% | -20% |
+| ATK | Launch speed | -24% | +24% |
+| ATK | Steering force | -12% | +12% |
+| ATK | Spin damage dealt | -44% | +44% |
+| DEF | Weight (harder to push) | -17% | +17% |
+| DEF | Spin damage taken, from hits and walls | +52% | -52% |
+| STA | Spin decay over time | +8% | -8% |
 
 Launch timing still matters: the Green, Yellow, and Red zones set what share of the Beyblade's launch speed and spin is used.
 
@@ -146,6 +146,30 @@ Each step is a separate PR and waits for approval before the next one starts.
 - Tune the starting values.
 
 **Done when:** with the trained agent on both sides in Classic, each ready-made type averages 40–60% across the other three, and no single matchup is worse than 30–70%.
+
+**Result:** met. Hard agent on both sides, Classic, 400 matches per matchup that were not used for tuning. Each cell is the row's score against the column (a draw counts as half):
+
+| | Striker | Bastion | Marathon | Vanguard | Average |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Striker | – | 41% | 40% | 68% | 50% |
+| Bastion | 59% | – | 51% | 34% | 48% |
+| Marathon | 60% | 49% | – | 35% | 48% |
+| Vanguard | 31% | 66% | 65% | – | 54% |
+
+Vanguard vs. Striker is close to the 30% limit: 34% on an earlier set of 400 matches and 31% here.
+
+The balance holds only for this agent in Classic. Average score elsewhere, 200 matches per matchup:
+
+| Pilot and stadium | Striker | Bastion | Marathon | Vanguard |
+| --- | :---: | :---: | :---: | :---: |
+| Hard, Four Gates | 35% | 38% | 74% | 53% |
+| Hard, Fortress | 6% | 51% | 91% | 52% |
+| Hard, Deep Bowl | 15% | 35% | 90% | 60% |
+| Hard, Flat Ring | 39% | 85% | 59% | 17% |
+| Medium, Classic | 27% | 32% | 79% | 61% |
+| Easy, Classic | 67% | 78% | 17% | 38% |
+
+These agents were trained only in Classic with 5/5/5 Beyblades, so step 4 must measure all of this again.
 
 ### Step 4: Retrain the agent
 

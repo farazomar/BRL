@@ -12,11 +12,12 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 import numpy as np
 import pygame
 
+from beyblade_rl.builds import BUILD_PRESETS, Build
 from beyblade_rl.config import LaunchZones, SimConfig
 from beyblade_rl.levels import LEVELS
 from beyblade_rl.physics import BeybladePhysics, MatchState
 from beyblade_rl.renderer import BeybladeRenderer
-from beyblade_rl.setup_screen import SetupScreen
+from beyblade_rl.setup_screen import CUSTOM, RANDOM, SetupScreen
 from beyblade_rl.stadiums import STADIUM_PRESETS
 
 OPPONENT_MODES = ("idle", "chaser", "orbit")  # Practice bots, command line only
@@ -29,6 +30,41 @@ CONTROLS = (
     "M            Match Setup",
     "ESC          Quit & Summary",
 )
+
+
+@dataclass(frozen=True)
+class MatchSetup:
+    """What the player chose; `beyblade` and `rival` are preset keys, "custom", or "random"."""
+
+    stadium: str = "classic"
+    opponent: str = "hard"
+    beyblade: str = "vanguard"
+    build: Build = BUILD_PRESETS["vanguard"].build
+    rival: str = RANDOM
+
+    def rival_preset(self, seed: int) -> str:
+        """Return the opponent's Beyblade; a random one depends only on the match seed."""
+        if self.rival != RANDOM:
+            return self.rival
+        return str(np.random.default_rng(seed).choice(list(BUILD_PRESETS)))
+
+
+def parse_beyblade(text: str) -> tuple[str, Build]:
+    """Parse a preset name or a custom ATK/DEF/STA split such as 6/6/3."""
+    if text in BUILD_PRESETS:
+        return text, BUILD_PRESETS[text].build
+    try:
+        attack, defense, stamina = (int(part) for part in text.split("/"))
+        return CUSTOM, Build(attack, defense, stamina)
+    except ValueError as err:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not one of {', '.join(BUILD_PRESETS)} or a 15-point split like 6/6/3"
+        ) from err
+
+
+def _describe(key: str, build: Build) -> str:
+    label = "Custom" if key == CUSTOM else BUILD_PRESETS[key].label
+    return f"{label} {build.attack}/{build.defense}/{build.stamina}"
 
 
 @dataclass
@@ -124,8 +160,8 @@ def choose_opponent_action(
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Play Beyblade RL against the AI. Without --stadium or --opponent, "
-        "a setup screen lets you choose."
+        description="Play Beyblade RL against the AI. A setup screen lets you choose, "
+        "unless you name a stadium, opponent, or Beyblade here."
     )
     parser.add_argument(
         "--opponent",
@@ -135,6 +171,16 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--stadium", choices=tuple(STADIUM_PRESETS), default=None, help="Stadium preset."
+    )
+    parser.add_argument(
+        "--beyblade",
+        type=parse_beyblade,
+        default=None,
+        metavar="NAME|A/D/S",
+        help=f"Your Beyblade: {', '.join(BUILD_PRESETS)}, or a 15-point split like 6/6/3.",
+    )
+    parser.add_argument(
+        "--rival", choices=(RANDOM, *BUILD_PRESETS), default=None, help="The AI's Beyblade."
     )
     parser.add_argument(
         "--seed",
@@ -193,11 +239,10 @@ def _build_hud_info(
     }
 
 
-def run_session(
-    args: argparse.Namespace, stadium: str, opponent: str
-) -> Literal["setup", "quit"]:
+def run_session(args: argparse.Namespace, setup: MatchSetup) -> Literal["setup", "quit"]:
     """Play matches in one stadium until the player quits or returns to the setup screen."""
-    preset = STADIUM_PRESETS[stadium]
+    opponent = setup.opponent
+    preset = STADIUM_PRESETS[setup.stadium]
     lz = LaunchZones(
         randomize_cursor_start=args.randomize_cursor,
         randomize_cursor_speed=args.randomize_cursor,
@@ -212,7 +257,8 @@ def run_session(
     policies = {key: level.make() for key, level in LEVELS.items()}
 
     seed = args.seed
-    state = sim.reset(seed=seed)
+    rival = setup.rival_preset(seed)
+    state = sim.reset(seed=seed, builds=(setup.build, BUILD_PRESETS[rival].build))
     recorded_current_match = False
     events = None
     outcome: Literal["setup", "quit"] | None = None
@@ -220,7 +266,9 @@ def run_session(
     def draw() -> None:
         hud = _build_hud_info(stats, recorded_current_match, args.matches, opponent, seed)
         hud["STADIUM"] = preset.label
-        if opponent in LEVELS and not LEVELS[opponent].is_trained_for(stadium):
+        hud["YOU"] = _describe(setup.beyblade, setup.build)
+        hud["RIVAL"] = _describe(rival, BUILD_PRESETS[rival].build)
+        if opponent in LEVELS and not LEVELS[opponent].is_trained_for(setup.stadium):
             hud["NOTE"] = "AI not trained for this stadium"
         renderer.render(state, events=events, mode="human", hud_info=hud)
 
@@ -258,7 +306,8 @@ def run_session(
                 break
             if restart_requested or next_match:
                 seed += int(next_match and not restart_requested)
-                state = sim.reset(seed=seed)
+                rival = setup.rival_preset(seed)
+                state = sim.reset(seed=seed, builds=(setup.build, BUILD_PRESETS[rival].build))
                 renderer.reset_visuals()
                 recorded_current_match = False
                 events = None
@@ -276,7 +325,8 @@ def run_session(
             clock.tick(args.fps)
     finally:
         renderer.close()
-        print(f"{preset.label} vs {opponent}\n{stats.format_summary()}")
+        you = _describe(setup.beyblade, setup.build)
+        print(f"{you} in {preset.label} vs {opponent}\n{stats.format_summary()}")
     return outcome
 
 
@@ -287,18 +337,34 @@ def main() -> None:
     if args.matches < 0:
         raise SystemExit("--matches must be >= 0")
 
-    stadium = args.stadium or "classic"
-    opponent = args.opponent or "hard"
-    # Naming either choice on the command line skips the first setup screen.
-    show_setup = args.stadium is None and args.opponent is None
+    beyblade, build = args.beyblade or parse_beyblade("vanguard")
+    setup = MatchSetup(
+        stadium=args.stadium or "classic",
+        opponent=args.opponent or "hard",
+        beyblade=beyblade,
+        build=build,
+        rival=args.rival or RANDOM,
+    )
+    # Naming any choice on the command line skips the first setup screen.
+    named = (args.stadium, args.opponent, args.beyblade, args.rival)
+    show_setup = all(choice is None for choice in named)
     try:
         while True:
             if show_setup:
-                setup = SetupScreen(stadium, opponent if opponent in LEVELS else "hard")
-                if setup.run(args.fps) == "quit":
+                custom = setup.build if setup.beyblade == CUSTOM else Build()
+                screen = SetupScreen(
+                    setup.stadium,
+                    setup.opponent if setup.opponent in LEVELS else "hard",
+                    setup.beyblade,
+                    setup.rival,
+                    (custom.attack, custom.defense, custom.stamina),
+                )
+                if screen.run(args.fps) == "quit":
                     return
-                stadium, opponent = setup.stadium, setup.level
-            if run_session(args, stadium, opponent) == "quit":
+                setup = MatchSetup(
+                    screen.stadium, screen.level, screen.beyblade, screen.build, screen.rival
+                )
+            if run_session(args, setup) == "quit":
                 return
             show_setup = True
     finally:

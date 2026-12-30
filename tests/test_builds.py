@@ -7,6 +7,7 @@ from itertools import product
 import numpy as np
 import pytest
 
+import beyblade_rl.builds as builds_module
 from beyblade_rl import BeybladePhysics, SimConfig
 from beyblade_rl.builds import BUILD_PRESETS, NEUTRAL_BUILD, Build
 from beyblade_rl.opponents import ChaserBot, RimAvoiderBot
@@ -21,6 +22,13 @@ GOLDEN = [
     (2, 0, 250, 8.018970006472479, 0.0, -0.10718284143432844),
     (3, 0, 259, 22.54824511372008, 0.0, -0.09077966248795681),
 ]
+
+
+def _ratio(constant: str) -> float:
+    """Expected effect of a stat at 7 (half its largest change) relative to one at 3."""
+    half = getattr(builds_module, constant) / 2
+    assert half > 0
+    return (1 + half) / (1 - half)
 
 
 def _battle(builds, pos=None, vel=None, spin=80.0, config=None) -> BeybladePhysics:
@@ -67,14 +75,14 @@ def test_attack_raises_launch_speed_steering_and_damage() -> None:
     strong, weak = Build(7, 4, 4), Build(3, 6, 6)  # both "free", so only stats differ
     sim = _battle((strong, weak))
     speed = np.linalg.norm(sim._vel, axis=1)
-    assert speed[0] / speed[1] == pytest.approx(1.10 / 0.90)
+    assert speed[0] / speed[1] == pytest.approx(_ratio("ATTACK_LAUNCH_SPEED"))
 
     pushes = []
     for build in (Build(7, 5, 3), Build(3, 5, 7)):  # equal DEF, so equal mass
         sim = _battle((build, NEUTRAL_BUILD), pos=[[0, 0], [0.5, 0]], vel=np.zeros((2, 2)))
         sim.step([0, 1, 0], [0, 0, 0])
         pushes.append(sim._vel[0, 1])
-    assert pushes[0] / pushes[1] == pytest.approx(1.075 / 0.925, rel=1e-3)
+    assert pushes[0] / pushes[1] == pytest.approx(_ratio("ATTACK_STEER_FORCE"), rel=1e-3)
 
     # A symmetric head-on hit: the stronger attacker's opponent loses more spin.
     a, b = Build(7, 5, 3), Build(3, 5, 7)
@@ -82,7 +90,8 @@ def test_attack_raises_launch_speed_steering_and_damage() -> None:
     sim._traits = tuple(t.__class__(**{**t.__dict__, "spin_decay": 0.0}) for t in sim._traits)
     _, events = sim.step([0, 0, 0], [0, 0, 0])
     assert events.beyblade_collisions == 1
-    assert events.spin_loss[1] / events.spin_loss[0] == pytest.approx(1.15 / 0.85, rel=1e-6)
+    ratio = events.spin_loss[1] / events.spin_loss[0]
+    assert ratio == pytest.approx(_ratio("ATTACK_DAMAGE"), rel=1e-6)
 
 
 def test_defense_adds_weight_and_reduces_damage() -> None:
@@ -120,7 +129,8 @@ def test_stamina_slows_spin_decay() -> None:
         (Build(4, 4, 7), Build(6, 6, 3)), pos=[[-0.3, 0], [0.3, 0]], vel=np.zeros((2, 2))
     )
     _, events = sim.step([0, 0, 0], [0, 0, 0])
-    assert events.spin_loss[0] / events.spin_loss[1] == pytest.approx(0.9 / 1.1, rel=1e-3)
+    ratio = events.spin_loss[1] / events.spin_loss[0]
+    assert ratio == pytest.approx(_ratio("STAMINA_SPIN_DECAY"), rel=1e-3)
 
 
 @pytest.mark.parametrize("stadium", STADIUM_PRESETS)
