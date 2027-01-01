@@ -6,7 +6,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture 
 
 ## Core Environment Rules
 
-1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. The bundled Medium and Hard agents have only seen 5/5/5; agents trained with `--varied` see every build.
+1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. The bundled Medium and Classic Hard agents have only seen 5/5/5; agents trained with `--varied`, including Hard in Fortress and Flat Ring, see every build.
 2. **Launch-timing phase (`phase = 0`):** An oscillating cursor moves across Red / Yellow / Green zones in `[-1, 1]`. A hard timeout forces a weak Red launch if expired (`spin_ratio = 0.35`, `speed_ratio = 0.50`).
 3. **Battle phase (`phase = 1`):**
    - Motion is driven by the concave stadium bowl restoring force toward `(0, 0)` plus a bounded steering force (`magnitude <= 1.0`, normalized so diagonals gain no extra thrust). Aligned steering accelerates the top; perpendicular steering curves its trajectory smoothly.
@@ -78,7 +78,7 @@ A setup screen lets you choose your Beyblade, a stadium, an opponent, and the op
   | Custom, such as `6/6/3` | 1–9 each, 15 in total | Set by a stat of 8 or 9 |
 
 - **Stadiums:** `classic`, `four_gates`, `fortress`, `deep_bowl`, `flat_ring`.
-- **Opponents:** `easy` (scripted bot), `medium` (Phase 4 agent), `hard` (self-play agent). The two agents were only trained in `classic` and do not know about Beyblade types yet, so they may play oddly elsewhere. The practice bots `idle`, `chaser`, and `orbit` are available from the command line.
+- **Opponents:** `easy` (scripted bot), `medium` (Phase 4 agent), `hard` (self-play agent). In `fortress` and `flat_ring`, `hard` is a newer agent trained in every stadium with every Beyblade. Everywhere else, and always for `medium`, the agent was only trained in `classic` with 5/5/5 Beyblades; the game warns you when it may play oddly. The practice bots `idle`, `chaser`, and `orbit` are available from the command line.
 - **Controls:** `Space` launch / next match, `WASD` or arrow keys to steer, `V` toggle arrows, `R` restart, `M` match setup, `Esc` quit and print a summary.
 
 ### Check Beyblade Balance (Phase 6)
@@ -133,7 +133,7 @@ Monitor training curves in TensorBoard:
 .venv/bin/python scripts/eval_agent.py models/self_play/gen_004.npz --matches 1000
 ```
 
-The best agent so far wins at least 82% in every cell, but it still loses to Hard in Classic (40%). It is not bundled with the game, and `watch_agent.py` cannot show `--varied` agents yet.
+The best agent so far wins at least 82% in every cell, but it still loses to Hard in Classic (40%). The game uses it for Hard in Fortress and Flat Ring, where it beats the older agent 86% and 78% of the time. `watch_agent.py` cannot show `--varied` agents yet.
 
 ### Train Self-Play (Phase 5)
 
