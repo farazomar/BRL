@@ -55,7 +55,7 @@ def test_presets_are_distinct_and_look_different() -> None:
 @pytest.mark.parametrize("stadium", STADIUM_PRESETS)
 def test_every_opponent_finishes_matches_in_every_stadium(stadium: str, level: str) -> None:
     config = SimConfig(stadium=STADIUM_PRESETS[stadium].stadium)
-    result = play_matchup(LEVELS[level].make(), RimAvoiderBot(), config, n_matches=4, seed=0)
+    result = play_matchup(LEVELS[level].make(stadium), RimAvoiderBot(), config, n_matches=4, seed=0)
     assert result.matches == 4
 
 
@@ -66,8 +66,18 @@ def test_agents_launch_well_and_know_their_stadium() -> None:
         assert result.win_rate >= 0.7
         assert result.green_launches == 20
         assert LEVELS[name].is_trained_for("classic")
-        assert not LEVELS[name].is_trained_for("fortress")
+        assert not LEVELS[name].is_trained_for("four_gates")
     assert LEVELS["easy"].is_trained_for("fortress")
+    assert not LEVELS["medium"].is_trained_for("fortress")
+
+
+@pytest.mark.parametrize("stadium", ["fortress", "flat_ring"])
+def test_hard_uses_the_stronger_agent_where_it_has_one(stadium: str) -> None:
+    hard = LEVELS["hard"]
+    assert hard.is_trained_for(stadium)
+    config = SimConfig(stadium=STADIUM_PRESETS[stadium].stadium)
+    result = play_matchup(hard.make(stadium), hard.make(), config, 60, seed=0, builds=None)
+    assert result.win_rate >= 0.6
 
 
 def test_setup_screen_keyboard_and_mouse() -> None:

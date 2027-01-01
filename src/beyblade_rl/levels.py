@@ -9,8 +9,10 @@ from beyblade_rl.opponents import ChaserBot, OpponentPolicy
 from beyblade_rl.self_play import SnapshotBot
 
 _AGENT_DIR = Path(__file__).parent / "agents"
-# Bundled agents have only trained here; elsewhere they play, but out of their depth.
+# Each level's main agent has only trained here; elsewhere it plays, but out of its depth.
 AGENT_STADIUMS = frozenset({"classic"})
+# Trained in every stadium with every build, and used where it clearly beats the main agent.
+_VARIED_AGENT = "hard_varied.npz"
 
 
 @dataclass(frozen=True)
@@ -21,12 +23,16 @@ class Level:
     label: str
     description: str
     agent: str | None = None
+    varied_stadiums: frozenset[str] = frozenset()  # Where _VARIED_AGENT plays instead
 
-    def make(self) -> OpponentPolicy:
-        return ChaserBot() if self.agent is None else SnapshotBot(_AGENT_DIR / self.agent)
+    def make(self, stadium_key: str = "classic") -> OpponentPolicy:
+        if self.agent is None:
+            return ChaserBot()
+        name = _VARIED_AGENT if stadium_key in self.varied_stadiums else self.agent
+        return SnapshotBot(_AGENT_DIR / name)
 
     def is_trained_for(self, stadium_key: str) -> bool:
-        return self.agent is None or stadium_key in AGENT_STADIUMS
+        return self.agent is None or stadium_key in AGENT_STADIUMS | self.varied_stadiums
 
 
 LEVELS: dict[str, Level] = {
@@ -34,6 +40,8 @@ LEVELS: dict[str, Level] = {
     for level in (
         Level("easy", "Easy", "Scripted bot"),
         Level("medium", "Medium", "Phase 4 agent", "medium.npz"),
-        Level("hard", "Hard", "Self-play agent", "hard.npz"),
+        Level(
+            "hard", "Hard", "Self-play agent", "hard.npz", frozenset({"fortress", "flat_ring"})
+        ),
     )
 }

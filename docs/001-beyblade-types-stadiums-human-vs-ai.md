@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. Steps 1 to 3 are merged. Step 4 meets its targets under a balance rule revised on 2026-12-30; it is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
+**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Adding its agent to the game is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
 
 ## Goal
 
@@ -210,6 +210,10 @@ How the agent was trained: 300,000 launch-only steps and 5 million steps against
 - Other stadiums, measured before the last training run (192 matches per matchup): Deep Bowl is within the limits; Flat Ring, Four Gates, and Fortress are not. Marathon averages 75% in Fortress and 67% in Four Gates.
 - Results vary by seed. Of three seeds in the first long run, only one passed 75%, and it is the parent of all three last runs. More training did not always help: later generations of the chosen run fell to 70–72% in their worst cell.
 - The new agent still loses to Hard in Classic.
+
+**In the game (2027-01-01):** Hard uses the new agent in Fortress and Flat Ring, where it beats the older one 86% and 78% of the time. The older agent stays in Classic, where it wins, and in Four Gates and Deep Bowl, where the two are about even (50% and 46%).
+
+In those two stadiums, a player who launches Green and never steers still beats the new Hard 35% of the time in Fortress and 30% in Flat Ring (400 matches each, ready-made Beyblades). The older agent lost 59% and 44%. Marathon is the strongest pick: the new Hard wins only 32% and 21% against it.
 
 ## Risks
 
