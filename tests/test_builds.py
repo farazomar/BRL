@@ -2,18 +2,15 @@
 
 from __future__ import annotations
 
-from itertools import product
-
 import numpy as np
 import pytest
 
 import beyblade_rl.builds as builds_module
 from beyblade_rl import BeybladePhysics, SimConfig
-from beyblade_rl.builds import BUILD_PRESETS, NEUTRAL_BUILD, Build
+from beyblade_rl.builds import ALL_BUILDS, BUILD_PRESETS, NEUTRAL_BUILD, Build
 from beyblade_rl.opponents import ChaserBot, RimAvoiderBot
 from beyblade_rl.stadiums import STADIUM_PRESETS
 
-ALL_BUILDS = [Build(*s) for s in product(range(1, 10), repeat=3) if sum(s) == 15]
 # Recorded from the engine before builds existed:
 # (seed, winner, steps, P1 spin, P2 spin, P1 x), ChaserBot vs RimAvoiderBot.
 GOLDEN = [

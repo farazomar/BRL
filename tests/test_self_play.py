@@ -70,6 +70,22 @@ def test_pool_bot_samples_all_sources_and_sees_new_generations(tmp_path: Path) -
     assert share["gen_001.npz"] == pytest.approx(0.175, abs=0.04)
 
 
+def test_pool_bot_plays_fixed_rivals_at_their_share(tmp_path: Path) -> None:
+    save_snapshot(_model(0), tmp_path / "gen_000.npz")
+    rival = RimAvoiderBot()
+    bot = PoolBot(tmp_path, 0.3, 0.25, rivals=(rival,), rival_prob=0.2)
+    rng = np.random.default_rng(0)
+    hits = 0
+    for _ in range(3000):
+        bot.reset(rng)
+        hits += bot._active is rival
+    assert hits / 3000 == pytest.approx(0.2, abs=0.03)
+    with pytest.raises(ValueError):
+        PoolBot(tmp_path, rival_prob=0.2)
+    with pytest.raises(ValueError):
+        PoolBot(tmp_path, 0.5, 0.4, rivals=(rival,), rival_prob=0.2)
+
+
 def test_play_matchup_is_consistent_from_both_perspectives() -> None:
     cfg = SimConfig()
     a = play_matchup(RimAvoiderBot(), StationaryBot(), cfg, 20, seed=0)

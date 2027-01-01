@@ -76,6 +76,7 @@ class MatchState:
     truncated: bool
     winner: Winner
     termination_reason: str | None
+    builds: tuple[Build, Build] = (NEUTRAL_BUILD, NEUTRAL_BUILD)
 
     @property
     def done(self) -> bool:
@@ -230,6 +231,7 @@ class BeybladePhysics:
             truncated=self._truncated,
             winner=self._winner,
             termination_reason=self._termination_reason,
+            builds=self._builds,
         )
 
     def is_in_knockout_pocket(self, angle: float) -> bool:

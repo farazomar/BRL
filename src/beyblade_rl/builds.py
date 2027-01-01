@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import product
 from typing import Literal
+
+import numpy as np
 
 PatternName = Literal["free", "rush", "anchor", "orbit"]
 
@@ -15,12 +18,12 @@ PATTERN_STAT = 8  # Two stats this high exceed BUILD_POINTS, so a pattern is nev
 
 
 # Largest change each stat makes, reached at 1 and 9. Tuned with scripts/eval_balance.py.
-ATTACK_LAUNCH_SPEED = 0.24
-ATTACK_STEER_FORCE = 0.12
-ATTACK_DAMAGE = 0.44
-DEFENSE_MASS = 0.17
-DEFENSE_DAMAGE_TAKEN = 0.52
-STAMINA_SPIN_DECAY = 0.08
+ATTACK_LAUNCH_SPEED = 0.20
+ATTACK_STEER_FORCE = 0.16
+ATTACK_DAMAGE = 0.42
+DEFENSE_MASS = 0.11
+DEFENSE_DAMAGE_TAKEN = 0.57
+STAMINA_SPIN_DECAY = 0.05
 
 
 @dataclass(frozen=True)
@@ -35,9 +38,9 @@ class Pattern:
 
 PATTERNS: dict[PatternName, Pattern] = {
     "free": Pattern(launch_angle=0.25),
-    "rush": Pattern(launch_angle=0.58, swirl=0.59),
-    "anchor": Pattern(launch_angle=0.25, center_pull=0.46, grip=0.59),
-    "orbit": Pattern(launch_angle=0.1, swirl=0.38),
+    "rush": Pattern(launch_angle=0.61, swirl=0.55),
+    "anchor": Pattern(launch_angle=0.25, center_pull=0.58, grip=0.73),
+    "orbit": Pattern(launch_angle=0.1, swirl=0.36),
 }
 
 
@@ -117,3 +120,17 @@ BUILD_PRESETS: dict[str, BuildPreset] = {
         BuildPreset("vanguard", "Vanguard", "Balance", NEUTRAL_BUILD),
     )
 }
+
+ALL_BUILDS: tuple[Build, ...] = tuple(
+    Build(*stats)
+    for stats in product(range(STAT_MIN, STAT_MAX + 1), repeat=3)
+    if sum(stats) == BUILD_POINTS
+)
+
+
+def random_build(rng: np.random.Generator) -> Build:
+    """Draw a ready-made type half the time, otherwise any valid build."""
+    if rng.random() < 0.5:
+        presets = list(BUILD_PRESETS.values())
+        return presets[int(rng.integers(len(presets)))].build
+    return ALL_BUILDS[int(rng.integers(len(ALL_BUILDS)))]

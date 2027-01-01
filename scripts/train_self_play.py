@@ -5,15 +5,20 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import multiprocessing as mp
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 
-from beyblade_rl.opponents import SCRIPTED_OPPONENTS, make_opponent
+from beyblade_rl.opponents import SCRIPTED_OPPONENTS
 from beyblade_rl.sb3_utils import load_ppo
-from beyblade_rl.self_play import SNAPSHOT_GLOB, PoolBot, SnapshotBot, play_matchup, save_snapshot
+from beyblade_rl.self_play import SNAPSHOT_GLOB, MatchupResult, PoolBot, save_snapshot
+from beyblade_rl.stadiums import STADIUM_PRESETS
+from eval_agent import GATE, evaluate_agent, make_policy
 from train_ppo import _make_config, _set_learning_rate, build_vec_env
 
 
@@ -37,7 +42,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
                         help="Share of matches against scripted bots.")
     parser.add_argument("--latest-prob", type=float, default=0.35,
                         help="Share against the newest generation; the rest use older ones.")
-    parser.add_argument("--eval-matches", type=int, default=100, help="Matches per matchup.")
+    parser.add_argument("--rivals", nargs="*", default=[],
+                        help="Fixed extra opponents: levels (such as hard) or snapshot .npz files.")
+    parser.add_argument("--rival-prob", type=float, default=0.2,
+                        help="Share of matches against --rivals, if any.")
+    parser.add_argument("--varied", action="store_true",
+                        help="Random stadium and builds every match; needs a --varied --init.")
+    parser.add_argument("--eval-matches", type=int, default=100,
+                        help="Matches per matchup (and per stadium with --varied).")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", default="cpu")
     return parser
@@ -64,38 +76,59 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     torch.set_num_threads(1)
 
     config = _make_config(randomize_cursor=True)
+    stadiums = tuple(STADIUM_PRESETS) if args.varied else ("classic",)
     eval_seed = args.seed + 1_000_000
     # Generation 0 must exist before workers start, since they draw from the pool on reset.
     save_snapshot(load_ppo(args.init, device=args.device), save_dir / "gen_000.npz")
     shutil.copy2(args.init, save_dir / "gen_000.zip")
 
     def evaluate(gen: int) -> dict[str, Any]:
-        bot = SnapshotBot(save_dir / f"gen_{gen:03d}.npz")
-        rivals: dict[str, Any] = {name: make_opponent(name) for name in SCRIPTED_OPPONENTS}
-        if gen > 0:
-            rivals["gen_000"] = SnapshotBot(save_dir / "gen_000.npz")
-        if gen > 1:
-            rivals[f"gen_{gen - 1:03d}"] = SnapshotBot(save_dir / f"gen_{gen - 1:03d}.npz")
-        results = {
-            name: play_matchup(bot, rival, config, args.eval_matches, eval_seed)
-            for name, rival in rivals.items()
-        }
+        past = sorted({0, gen - 1} - {gen, -1})
+        rivals = {name: name for name in SCRIPTED_OPPONENTS}
+        rivals |= {name: name for name in args.rivals}
+        rivals |= {f"gen_{g:03d}": str(save_dir / f"gen_{g:03d}.npz") for g in past}
+        results = evaluate_agent(
+            str(save_dir / f"gen_{gen:03d}.npz"), tuple(rivals.values()), stadiums,
+            args.eval_matches, eval_seed, random_builds=args.varied, pool=pool,
+        )
+
+        def mean(value: Callable[[MatchupResult], float]) -> dict[str, float]:
+            return {
+                name: float(np.mean([value(results[s][spec]) for s in stadiums]))
+                for name, spec in rivals.items()
+            }
+
         row = {
             "generation": gen,
-            "win_rates": {name: r.win_rate for name, r in results.items()},
-            "draw_rates": {name: r.draws / r.matches for name, r in results.items()},
-            "green_rate": results["stationary"].green_launches / args.eval_matches,
+            "win_rates": mean(lambda r: r.win_rate),
+            "draw_rates": mean(lambda r: r.draws / r.matches),
+            "green_rate": mean(lambda r: r.green_launches / r.matches)["stationary"],
+            "worst": min(results[s][name].win_rate for s in stadiums for name in SCRIPTED_OPPONENTS),
+            # Lowest win rate relative to its goal: the gate for bots, an even match for agents.
+            # The previous generation is a moving target, so it does not count.
+            "margin": min(
+                results[s][spec].win_rate - (GATE if name in SCRIPTED_OPPONENTS else 0.5)
+                for s in stadiums for name, spec in rivals.items()
+                if name in (*SCRIPTED_OPPONENTS, *args.rivals, "gen_000")
+            ),
         }
         rates = " ".join(f"{name}={rate:.0%}" for name, rate in row["win_rates"].items())
-        print(f"[GEN {gen:03d}] {rates} green={row['green_rate']:.0%}", flush=True)
+        print(f"[GEN {gen:03d}] {rates} worst={row['worst']:.0%} margin={row['margin']:+.0%} "
+              f"green={row['green_rate']:.0%}", flush=True)
         return row
 
+    pool = mp.get_context("spawn").Pool(min(args.n_envs, 4))
     history = [evaluate(0)]
     env = build_vec_env(
         config=config,
-        opponent=PoolBot(save_dir, args.scripted_prob, args.latest_prob),
+        opponent=PoolBot(
+            save_dir, args.scripted_prob, args.latest_prob,
+            rivals=tuple(make_policy(name) for name in args.rivals),
+            rival_prob=args.rival_prob if args.rivals else 0.0,
+        ),
         n_envs=args.n_envs,
         seed=args.seed,
+        varied=args.varied,
     )
     try:
         model = load_ppo(args.init, env=env, device=args.device, tensorboard_log=args.tb_log)
@@ -116,10 +149,10 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             history.append(evaluate(gen))
     finally:
         env.close()
+        pool.terminate()
 
-    # Pick the trained generation whose weakest matchup (bots and generation 0) is strongest.
-    fixed_rivals = (*SCRIPTED_OPPONENTS, "gen_000")
-    best = max(history[1:], key=lambda row: min(row["win_rates"][r] for r in fixed_rivals))
+    # Pick the trained generation that comes closest to (or most exceeds) every goal.
+    best = max(history[1:], key=lambda row: row["margin"])
     best_path = save_dir / "best_model.zip"
     shutil.copy2(save_dir / f"gen_{best['generation']:03d}.zip", best_path)
     report = {"args": vars(args), "best_generation": best["generation"], "history": history}
