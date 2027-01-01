@@ -10,7 +10,15 @@ from gymnasium.utils.env_checker import check_env
 
 from beyblade_rl import Beyblade, BeybladePhysics, LaunchZones, SimConfig, Stadium
 from beyblade_rl.env import OBS_DIM, BeybladeEnv, EnvFactory, build_observation, compute_reward
-from beyblade_rl.opponents import ChaserBot, MixedBot, RimAvoiderBot, StationaryBot, make_opponent
+from beyblade_rl.opponents import (
+    GREEN_OPPONENTS,
+    ChaserBot,
+    MixedBot,
+    RimAvoiderBot,
+    StationaryBot,
+    make_opponent,
+)
+from beyblade_rl.self_play import play_matchup
 from beyblade_rl.physics import StepEvents
 
 
@@ -207,6 +215,18 @@ def test_scripted_opponents_and_factory() -> None:
         if s.winner == 0:
             wins += 1
     assert wins >= 9
+
+
+@pytest.mark.parametrize("random_cursor", [False, True])
+@pytest.mark.parametrize("name", GREEN_OPPONENTS)
+def test_green_opponents_always_launch_green(name: str, random_cursor: bool) -> None:
+    config = SimConfig(
+        launch_zones=LaunchZones(
+            randomize_cursor_start=random_cursor, randomize_cursor_speed=random_cursor
+        )
+    )
+    result = play_matchup(make_opponent(name), StationaryBot(), config, 100, seed=0)
+    assert result.green_launches == 100
 
 
 def test_env_full_rollout_obs_bounds_and_set_opponent() -> None:

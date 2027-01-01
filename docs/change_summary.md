@@ -6,7 +6,7 @@ The index of every implementation plan for this project. Plans live in this fold
 
 | # | Plan | Status | Created | Updated |
 | --- | --- | --- | --- | --- |
-| 001 | [Beyblade types, stadiums, and Human vs. AI](001-beyblade-types-stadiums-human-vs-ai.md) | In progress (all steps merged; new Hard agent in review) | 2026-12-27 | 2027-01-01 |
+| 001 | [Beyblade types, stadiums, and Human vs. AI](001-beyblade-types-stadiums-human-vs-ai.md) | In progress (all steps merged; green-launch training in review) | 2026-12-27 | 2027-01-01 |
 
 Status is one of: **Proposed** (waiting for approval), **Approved**, **In progress**, **Done**, **Dropped**.
 
