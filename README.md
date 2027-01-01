@@ -6,7 +6,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture 
 
 ## Core Environment Rules
 
-1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. The trained agents have only seen 5/5/5 so far.
+1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. The bundled Medium and Hard agents have only seen 5/5/5; agents trained with `--varied` see every build.
 2. **Launch-timing phase (`phase = 0`):** An oscillating cursor moves across Red / Yellow / Green zones in `[-1, 1]`. A hard timeout forces a weak Red launch if expired (`spin_ratio = 0.35`, `speed_ratio = 0.50`).
 3. **Battle phase (`phase = 1`):**
    - Motion is driven by the concave stadium bowl restoring force toward `(0, 0)` plus a bounded steering force (`magnitude <= 1.0`, normalized so diagonals gain no extra thrust). Aligned steering accelerates the top; perpendicular steering curves its trajectory smoothly.
@@ -83,13 +83,14 @@ A setup screen lets you choose your Beyblade, a stadium, an opponent, and the op
 
 ### Check Beyblade Balance (Phase 6)
 
-Play every type against every other, with the same agent steering both sides:
+Play every type against every other, with one agent steering both sides, or several that all play each other:
 
 ```bash
 .venv/bin/python scripts/eval_balance.py --pilot hard --stadium classic
+.venv/bin/python scripts/eval_balance.py --pilot hard path/to/agent.npz --matches 100
 ```
 
-With the Hard agent in Classic, the four types average 48–54% and every matchup is within 30–70%. The other stadiums and pilots are **not balanced yet**: for example, Marathon averages 91% in Fortress. [Plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md) has the full tables.
+Balance is judged by the average over four strong agents, because a single agent mostly shows its own habits. In Classic the types average 45–59% and every matchup is within 30–70%. **Not balanced:** Flat Ring, Four Gates, and Fortress (Marathon averages 75% there), and any single agent on its own: with only Hard steering, Marathon averages 32%. [Plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md) has the full tables.
 
 ### Train PPO Curriculum (Phase 4)
 
@@ -115,6 +116,24 @@ Monitor training curves in TensorBoard:
 ```bash
 .venv/bin/tensorboard --logdir runs/ppo_curriculum
 ```
+
+### Train for All Beyblades and Stadiums (Phase 6)
+
+`--varied` draws a random stadium and two random builds every match, and shows both to the agent (observation version 2):
+
+```bash
+.venv/bin/python scripts/train_ppo.py --varied --n-envs 6 --seed 7 \
+  --n-steps 2048 --batch-size 2048 --lr-c 3e-4 --stage-c-steps 5000000 \
+  --save-dir models/varied_ppo --tb-log runs/varied_ppo
+```
+
+`train_self_play.py` also accepts `--varied`, starting from a `--varied` checkpoint. It saves each generation as an `.npz` snapshot. Check one against every scripted bot in every stadium (the target is 75% in each):
+
+```bash
+.venv/bin/python scripts/eval_agent.py models/self_play/gen_004.npz --matches 1000
+```
+
+The best agent so far wins at least 82% in every cell, but it still loses to Hard in Classic (40%). It is not bundled with the game, and `watch_agent.py` cannot show `--varied` agents yet.
 
 ### Train Self-Play (Phase 5)
 
@@ -197,6 +216,7 @@ BRL/
 ├── scripts/
 │   ├── play_human.py            # Human vs. AI game (Phase 2, 6)
 │   ├── train_ppo.py             # PPO curriculum trainer with SubprocVecEnv & TensorBoard (Phase 4)
+│   ├── eval_agent.py            # Win rates in every stadium with random builds (Phase 6)
 │   ├── eval_balance.py          # Beyblade type balance check (Phase 6)
 │   ├── train_self_play.py       # Self-play trainer over frozen generations (Phase 5)
 │   ├── watch_agent.py           # Live viewer & headless evaluator for PPO checkpoints (Phase 4)
@@ -212,6 +232,7 @@ BRL/
     ├── test_tournament.py       # Elo fit, loop detection & round-robin tests (Phase 5)
     ├── test_human_vs_ai.py      # Stadium, level, setup screen & full-session tests (Phase 6)
     ├── test_eval_balance.py     # Balance limits, averages & side-swap tests (Phase 6)
+    ├── test_varied_training.py  # Observation version 2, random builds & stadiums (Phase 6)
     └── test_training.py         # SubprocVecEnv, train_ppo.py & watch_agent.py smoke tests (Phase 4)
 ```
 

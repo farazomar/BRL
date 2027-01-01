@@ -41,14 +41,30 @@ def test_balance_limits(balance) -> None:
 
 
 def test_table_is_complementary_and_repeatable(balance) -> None:
-    scores = balance.balance_table("easy", "classic", matches=4, seed=7, workers=1)
+    scores = balance.balance_table(("easy",), "classic", matches=4, seed=7, workers=1)
     assert scores.shape == (len(BUILD_PRESETS),) * 2
     assert np.allclose(scores + scores.T, 1.0)
     assert np.array_equal(
-        scores, balance.balance_table("easy", "classic", matches=4, seed=7, workers=2)
+        scores, balance.balance_table(("easy",), "classic", matches=4, seed=7, workers=2)
     )
     text = balance.format_table(scores)
     assert all(key in text for key in BUILD_PRESETS)
+
+
+def test_several_pilots_are_averaged_over_every_pair(balance, monkeypatch) -> None:
+    value = {("easy", "easy"): 0.2, ("easy", "hard"): 0.4, ("hard", "easy"): 0.6,
+             ("hard", "hard"): 1.0}
+    seeds = []
+
+    def play(job) -> float:
+        seeds.append(job[-1])
+        return value[job[2], job[3]]
+
+    monkeypatch.setattr(balance, "_play", play)
+    scores = balance.balance_table(("easy", "hard"), "classic", matches=5, seed=100, workers=1)
+    assert scores[0, 1] == pytest.approx(0.55)
+    assert scores[1, 0] == pytest.approx(0.45)
+    assert seeds == [100 + 5 * k for k in range(6 * 4)]  # No match is played twice
 
 
 def test_builds_stay_with_their_policy_when_sides_swap(balance) -> None:

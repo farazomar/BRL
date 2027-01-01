@@ -9,9 +9,9 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from beyblade_rl.builds import NEUTRAL_BUILD, Build
+from beyblade_rl.builds import NEUTRAL_BUILD, Build, random_build
 from beyblade_rl.config import SimConfig
-from beyblade_rl.env import AgentIndex, build_observation
+from beyblade_rl.env import AgentIndex, build_observation, observation_version
 from beyblade_rl.multi_agent_env import to_player_view, to_world_action
 from beyblade_rl.opponents import SCRIPTED_OPPONENTS, OpponentPolicy, make_opponent
 from beyblade_rl.physics import BeybladePhysics, MatchState
@@ -46,12 +46,15 @@ class SnapshotBot:
     def __init__(self, path: str | Path) -> None:
         with np.load(path) as data:
             self._layers = [(data[f"w{i}"], data[f"b{i}"]) for i in range(len(data.files) // 2)]
+        self._version = observation_version(self._layers[0][0].shape[1])
 
     def reset(self, rng: np.random.Generator | None = None) -> None:
         del rng
 
     def act(self, state: MatchState, agent_idx: AgentIndex, config: SimConfig) -> np.ndarray:
-        x = to_player_view(build_observation(state, agent_idx, config), agent_idx)
+        x = to_player_view(
+            build_observation(state, agent_idx, config, self._version), agent_idx
+        )
         for w, b in self._layers[:-1]:
             x = np.tanh(w @ x + b)
         w, b = self._layers[-1]
@@ -60,16 +63,28 @@ class SnapshotBot:
 
 
 class PoolBot:
-    """Draws a new opponent each episode: a scripted bot, the newest snapshot, or an older one."""
+    """Draws a new opponent each episode.
+
+    One of the scripted bots, one of the fixed `rivals`, the newest snapshot, or an older one.
+    """
 
     def __init__(
         self,
         pool_dir: str | Path,
         scripted_prob: float = 0.3,
         latest_prob: float = 0.35,
+        rivals: tuple[OpponentPolicy, ...] = (),
+        rival_prob: float = 0.0,
     ) -> None:
-        if min(scripted_prob, latest_prob) < 0.0 or scripted_prob + latest_prob > 1.0:
-            raise ValueError("scripted_prob and latest_prob must be >= 0 and sum to at most 1")
+        probs = (scripted_prob, latest_prob, rival_prob)
+        if min(probs) < 0.0 or sum(probs) > 1.0:
+            raise ValueError(
+                "scripted_prob, latest_prob and rival_prob must be >= 0 and sum to at most 1"
+            )
+        if rival_prob > 0.0 and not rivals:
+            raise ValueError("rival_prob needs at least one rival")
+        self.rivals = rivals
+        self.rival_prob = rival_prob
         self.pool_dir = Path(pool_dir)
         self.scripted_prob = scripted_prob
         self.latest_prob = latest_prob
@@ -86,8 +101,11 @@ class PoolBot:
         roll = float(rng.random())
         if roll < self.scripted_prob:
             self._active = self._scripted[int(rng.integers(len(self._scripted)))]
+        elif roll < self.scripted_prob + self.rival_prob:
+            self._active = self.rivals[int(rng.integers(len(self.rivals)))]
         else:
-            if roll < self.scripted_prob + self.latest_prob or len(paths) == 1:
+            newest_below = self.scripted_prob + self.rival_prob + self.latest_prob
+            if roll < newest_below or len(paths) == 1:
                 path = paths[-1]
             else:
                 path = paths[int(rng.integers(len(paths) - 1))]
@@ -124,11 +142,12 @@ def play_matchup(
     config: SimConfig,
     n_matches: int,
     seed: int,
-    builds: tuple[Build, Build] = (NEUTRAL_BUILD, NEUTRAL_BUILD),
+    builds: tuple[Build, Build] | None = (NEUTRAL_BUILD, NEUTRAL_BUILD),
 ) -> MatchupResult:
     """Play seeded matches, alternating which side `policy` starts on.
 
-    `builds` holds the build of `policy`, then of `opponent`.
+    `builds` holds the build of `policy`, then of `opponent`; None draws both
+    at random for every match.
     """
     if n_matches < 1:
         raise ValueError(f"n_matches must be >= 1, got {n_matches}")
@@ -137,7 +156,13 @@ def play_matchup(
     for k in range(n_matches):
         side: AgentIndex = 0 if k % 2 == 0 else 1
         pair = (policy, opponent) if side == 0 else (opponent, policy)
-        state = sim.reset(seed=seed + k, builds=builds if side == 0 else builds[::-1])
+        match_builds = builds
+        if match_builds is None:
+            build_rng = np.random.default_rng((seed + k, 1))
+            match_builds = (random_build(build_rng), random_build(build_rng))
+        state = sim.reset(
+            seed=seed + k, builds=match_builds if side == 0 else match_builds[::-1]
+        )
         rng = np.random.default_rng(seed + k)
         for bot in pair:
             bot.reset(rng)

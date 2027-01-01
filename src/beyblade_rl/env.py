@@ -3,21 +3,27 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
+from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-from beyblade_rl.config import SimConfig
+from beyblade_rl.builds import STAT_MAX, STAT_NEUTRAL, Build, random_build
+from beyblade_rl.config import SimConfig, Stadium
 from beyblade_rl.opponents import OpponentPolicy, make_opponent
 from beyblade_rl.physics import BeybladePhysics, MatchState, StepEvents
+from beyblade_rl.stadiums import STADIUM_PRESETS
 
 if TYPE_CHECKING:
     from beyblade_rl.renderer import BeybladeRenderer
 
 AgentIndex = Literal[0, 1]
-OBS_DIM = 28
+ObsVersion = Literal[1, 2]
+OBS_DIM = 28  # Version 1: what the Phase 4 and 5 agents see
+OBS_DIM_V2 = 45  # Version 2: adds both builds and the stadium
 
 _EPS = 1e-9
 
@@ -54,9 +60,55 @@ _OBS_HIGH = np.array(
 )
 
 
-def make_observation_space() -> spaces.Box:
-    """Return the normalized ego-centric Box observation space (shape=(28,))."""
-    return spaces.Box(low=_OBS_LOW.copy(), high=_OBS_HIGH.copy(), dtype=np.float32)
+# Version 2 extras: own & opponent stats (3 + 3), own & opponent pattern (3 + 3), stadium (5).
+_EXTRA_LOW = np.array([-1.0] * 6 + [0.0] * 11, dtype=np.float32)
+_EXTRA_HIGH = np.ones(17, dtype=np.float32)
+
+
+def make_observation_space(version: ObsVersion = 1) -> spaces.Box:
+    """Return the normalized ego-centric Box observation space."""
+    low, high = _OBS_LOW.copy(), _OBS_HIGH.copy()
+    if version == 2:
+        low, high = np.concatenate([low, _EXTRA_LOW]), np.concatenate([high, _EXTRA_HIGH])
+    return spaces.Box(low=low, high=high, dtype=np.float32)
+
+
+def observation_version(size: int) -> ObsVersion:
+    """Return the observation version an agent was trained on, from its input size."""
+    if size == OBS_DIM:
+        return 1
+    if size == OBS_DIM_V2:
+        return 2
+    raise ValueError(f"No observation version has {size} values")
+
+
+@lru_cache(maxsize=8192)
+def _match_features(mine: Build, theirs: Build, stadium: Stadium, max_speed: float) -> np.ndarray:
+    """Return the version 2 extras, which stay the same for a whole match."""
+    span = STAT_MAX - STAT_NEUTRAL
+    stats = [
+        (v - STAT_NEUTRAL) / span
+        for b in (mine, theirs)
+        for v in (b.attack, b.defense, b.stamina)
+    ]
+    patterns = [
+        float(b.pattern_name == name)
+        for b in (mine, theirs)
+        for name in ("rush", "anchor", "orbit")
+    ]
+    # Share of the speed range that flies over the rim; 0 when that never happens.
+    rim_risk = 1.0 - stadium.rim_over_speed / max_speed if stadium.rim_over_speed > 0 else 0.0
+    arena = [
+        stadium.bowl_stiffness / 8.0,
+        rim_risk,
+        stadium.wall_restitution,
+        len(stadium.knockout_pocket_angles) / 4.0,
+        stadium.pocket_half_angle / (math.pi / 4),
+    ]
+    features = np.array(stats + patterns + arena, dtype=np.float32)
+    features = np.clip(features, _EXTRA_LOW, _EXTRA_HIGH)
+    features.flags.writeable = False  # Shared by the cache
+    return features
 
 
 def _angle_diff(a: float, b: float) -> float:
@@ -78,6 +130,7 @@ def build_observation(
     state: MatchState,
     agent_idx: AgentIndex,
     config: SimConfig,
+    version: ObsVersion = 1,
 ) -> np.ndarray:
     """Construct a freshly copied ego-centric float32 observation vector."""
     me = state.tops[agent_idx]
@@ -168,7 +221,14 @@ def build_observation(
         ],
         dtype=np.float32,
     )
-    return np.clip(obs, _OBS_LOW, _OBS_HIGH)
+    obs = np.clip(obs, _OBS_LOW, _OBS_HIGH)
+    if version == 1:
+        return obs
+    builds = state.builds
+    extras = _match_features(
+        builds[agent_idx], builds[1 - agent_idx], stadium, config.beyblade.max_speed
+    )
+    return np.concatenate([obs, extras])
 
 
 def compute_reward(
@@ -202,7 +262,11 @@ def compute_reward(
 
 
 class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
-    """Single-agent Gymnasium environment (agent controls Player 1 / index 0)."""
+    """Single-agent Gymnasium environment (agent controls Player 1 / index 0).
+
+    With `varied`, every episode draws a stadium preset and both builds at random,
+    and observations use version 2, which describes them.
+    """
 
     metadata: dict[str, Any] = {"render_modes": ["human", "rgb_array"], "render_fps": 60}
 
@@ -212,8 +276,11 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
         opponent: OpponentPolicy | str = "stationary",
         render_mode: str | None = None,
         launch_only: bool = False,
+        varied: bool = False,
     ) -> None:
         super().__init__()
+        if varied and render_mode is not None:
+            raise ValueError("varied matches cannot be rendered: the stadium changes each episode")
         # Ends the episode at the agent's launch, isolating launch timing for training.
         self.launch_only = launch_only
         if render_mode is not None and render_mode not in self.metadata["render_modes"]:
@@ -228,9 +295,14 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
         )
 
         self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(3,), dtype=np.float32)
-        self.observation_space = make_observation_space()
+        self._obs_version: ObsVersion = 2 if varied else 1
+        self.observation_space = make_observation_space(self._obs_version)
 
         self._sim = BeybladePhysics(self.config)
+        self._varied_sims = [
+            BeybladePhysics(replace(self.config, stadium=preset.stadium))
+            for preset in STADIUM_PRESETS.values()
+        ] if varied else []
         self._state: MatchState = self._sim.get_state()
         self._events: StepEvents | None = None
         self._renderer: BeybladeRenderer | None = None
@@ -266,13 +338,18 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
         del options
 
         sim_seed = int(self.np_random.integers(0, 2**31 - 1))
-        self._state = self._sim.reset(seed=sim_seed)
+        builds = None
+        if self._varied_sims:
+            self._sim = self._varied_sims[int(self.np_random.integers(len(self._varied_sims)))]
+            self.config = self._sim.config
+            builds = (random_build(self.np_random), random_build(self.np_random))
+        self._state = self._sim.reset(seed=sim_seed, builds=builds)
         self._events = None
         self._opponent.reset(self.np_random)
         if self._renderer is not None:
             self._renderer.reset_visuals()
 
-        obs = build_observation(self._state, 0, self.config)
+        obs = build_observation(self._state, 0, self.config, self._obs_version)
         info = self._build_info(self._state)
 
         if self.render_mode == "human":
@@ -294,7 +371,7 @@ class BeybladeEnv(gym.Env[np.ndarray, np.ndarray]):
         self._state, events = self._sim.step(act, opp_action)
         self._events = events
 
-        obs = build_observation(self._state, 0, self.config)
+        obs = build_observation(self._state, 0, self.config, self._obs_version)
         reward = compute_reward(self._state, events, 0, self.config)
         terminated = bool(self._state.terminated) or (
             self.launch_only and self._state.tops[0].launched
@@ -331,8 +408,10 @@ class EnvFactory:
         seed: int | None = None,
         render_mode: str | None = None,
         launch_only: bool = False,
+        varied: bool = False,
     ) -> None:
         self.launch_only = launch_only
+        self.varied = varied
         self.config = config if config is not None else SimConfig()
         self.opponent = opponent
         self.seed = seed
@@ -344,6 +423,7 @@ class EnvFactory:
             opponent=self.opponent,
             render_mode=self.render_mode,
             launch_only=self.launch_only,
+            varied=self.varied,
         )
         if self.seed is not None:
             env.reset(seed=self.seed)

@@ -75,10 +75,13 @@ def build_vec_env(
     n_envs: int,
     seed: int,
     launch_only: bool = False,
+    varied: bool = False,
 ) -> VecEnv:
     """Build a VecMonitor-wrapped SubprocVecEnv (or DummyVecEnv when n_envs == 1)."""
     factories = [
-        EnvFactory(config=config, opponent=opponent, seed=seed + i, launch_only=launch_only)
+        EnvFactory(
+            config=config, opponent=opponent, seed=seed + i, launch_only=launch_only, varied=varied
+        )
         for i in range(n_envs)
     ]
     vec_env: VecEnv
@@ -154,9 +157,10 @@ def evaluate_model(
     n_episodes: int = 100,
     seed: int = 10_000,
     deterministic: bool = True,
+    varied: bool = False,
 ) -> EvalSummary:
     """Evaluate a PPO model headlessly over n_episodes."""
-    env = BeybladeEnv(config=config, opponent=opponent)
+    env = BeybladeEnv(config=config, opponent=opponent, varied=varied)
     wins = 0
     losses = 0
     draws = 0
@@ -303,6 +307,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default="l,c",
         help="Comma-separated curriculum stages to run (default: l,c).",
     )
+    parser.add_argument(
+        "--varied",
+        action="store_true",
+        help="Random stadium and Beyblade builds every episode (observation version 2).",
+    )
     parser.add_argument("--stage-l-steps", type=int, default=300_000)
     parser.add_argument("--stage-a-steps", type=int, default=150_000)
     parser.add_argument("--stage-b-steps", type=int, default=250_000)
@@ -378,6 +387,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             n_envs=args.n_envs,
             seed=args.seed + idx * 1000,
             launch_only=stage.launch_only,
+            varied=args.varied,
         )
         eval_env = build_vec_env(
             config=stage_cfg,
@@ -385,6 +395,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
             n_envs=1,
             seed=args.seed + 50_000 + idx * 1000,
             launch_only=stage.launch_only,
+            varied=args.varied,
         )
 
         try:
@@ -500,6 +511,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                 n_episodes=args.final_eval_episodes,
                 seed=args.seed + 10_000,
                 deterministic=True,
+                varied=args.varied,
             )
             cand_evals.append(summary)
             print(
@@ -521,6 +533,7 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         "n_envs": args.n_envs,
         "device": args.device,
         "seed": args.seed,
+        "varied": args.varied,
         "stages": stage_summaries,
         "selected_best_model": str(top_best_path),
         "selected_eval": asdict(winner_eval),
