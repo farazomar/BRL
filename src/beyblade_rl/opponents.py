@@ -12,6 +12,9 @@ from beyblade_rl.physics import MatchState
 
 AgentIndex = Literal[0, 1]
 SCRIPTED_OPPONENTS = ("stationary", "chaser", "rim_avoider")
+# The first two launch as soon as they may, which is usually Yellow. These copies wait for Green.
+GREEN_OPPONENTS = ("green_stationary", "green_chaser")
+_GREEN_THRESHOLD = 0.18
 _EPS = 1e-9
 
 
@@ -144,7 +147,7 @@ class RimAvoiderBot:
 
     def __init__(
         self,
-        launch_threshold: float = 0.18,
+        launch_threshold: float = _GREEN_THRESHOLD,
         safe_radius_ratio: float = 0.68,
         lead_time: float = 0.14,
     ) -> None:
@@ -262,8 +265,13 @@ def make_opponent(name: str) -> OpponentPolicy:
         return ChaserBot()
     if key in ("rim_avoider", "rimavoider", "rimavoiderbot"):
         return RimAvoiderBot()
+    if key == "green_stationary":
+        return StationaryBot(_GREEN_THRESHOLD)
+    if key == "green_chaser":
+        return ChaserBot(_GREEN_THRESHOLD)
     if key == "mixed":
         return MixedBot()
     raise ValueError(
-        f"Unknown opponent {name!r}; expected one of 'stationary', 'chaser', 'rim_avoider', 'mixed'"
+        f"Unknown opponent {name!r}; expected one of "
+        f"{', '.join((*SCRIPTED_OPPONENTS, *GREEN_OPPONENTS, 'mixed'))}"
     )

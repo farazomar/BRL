@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Adding its agent to the game is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
+**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game; a version trained against Green launches is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
 
 ## Goal
 
@@ -214,6 +214,24 @@ How the agent was trained: 300,000 launch-only steps and 5 million steps against
 **In the game (2027-01-01):** Hard uses the new agent in Fortress and Flat Ring, where it beats the older one 86% and 78% of the time. The older agent stays in Classic, where it wins, and in Four Gates and Deep Bowl, where the two are about even (50% and 46%).
 
 In those two stadiums, a player who launches Green and never steers still beats the new Hard 35% of the time in Fortress and 30% in Flat Ring (400 matches each, ready-made Beyblades). The older agent lost 59% and 44%. Marathon is the strongest pick: the new Hard wins only 32% and 21% against it.
+
+**Green-launch training (2027-01-01):** the stationary and chaser bots usually launch Yellow, so the agent had little practice against good launches. Two new practice bots, `green_stationary` and `green_chaser`, wait for Green; the original bots are unchanged. Two more training rounds of three seeds each replaced the Fortress and Flat Ring agent (round 2, seed 1007, generation 2).
+
+| | Previous agent | New agent |
+| --- | :---: | :---: |
+| Wins against `green_stationary`, average of all stadiums | 53% | 72% |
+| Lowest win rate against an original bot (target 75%) | 82% | 78% |
+| Player wins in Fortress: Green launch, no steering | 33% | 0% |
+| Player wins in Flat Ring: Green launch, no steering | 28% | 11% |
+| Player wins in Fortress: steering like RimAvoider | 1% | 12% |
+| Player wins in Flat Ring: steering like RimAvoider | 1% | 10% |
+
+The trade-offs were accepted because beating Hard without steering is the worse flaw:
+
+- In direct matches, the new agent loses to the previous one in Fortress (44% to 56%) and is even in Flat Ring (49% to 47%).
+- An idle Marathon still does well: the new agent wins only 54% in Fortress, where most of the rest are draws, and 26% in Flat Ring. This looks like a balance problem.
+- Only one of the three seeds in the second round passed the 75% target.
+- The balance tables above were measured with the previous agent.
 
 ## Risks
 

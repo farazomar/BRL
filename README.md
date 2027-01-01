@@ -133,7 +133,15 @@ Monitor training curves in TensorBoard:
 .venv/bin/python scripts/eval_agent.py models/self_play/gen_004.npz --matches 1000
 ```
 
-The best agent so far wins at least 82% in every cell, but it still loses to Hard in Classic (40%). The game uses it for Hard in Fortress and Flat Ring, where it beats the older agent 86% and 78% of the time. `watch_agent.py` cannot show `--varied` agents yet.
+The scripted `stationary` and `chaser` bots usually launch Yellow. To practise against good launches, add `green_stationary` or `green_chaser`, which wait for Green:
+
+```bash
+.venv/bin/python scripts/train_self_play.py --varied --init path/to/agent.zip \
+  --save-dir models/green --rivals green_stationary rim_avoider --rival-prob 0.6 \
+  --scripted-prob 0.3 --latest-prob 0.05 --lr 7e-5 --lr-final 2e-5
+```
+
+The game uses an agent trained this way for Hard in Fortress and Flat Ring. It wins at least 78% in every cell against the original bots and 70–79% against `green_stationary`, and beats the older Hard agent 77% and 69% of the time in those two stadiums. It still loses to it in Classic, Four Gates, and Deep Bowl, or is only even. `watch_agent.py` cannot show `--varied` agents yet.
 
 ### Train Self-Play (Phase 5)
 
