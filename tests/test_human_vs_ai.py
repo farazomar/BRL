@@ -66,7 +66,7 @@ def test_agents_launch_well_and_know_their_stadium() -> None:
         assert result.win_rate >= 0.7
         assert result.green_launches == 20
         assert LEVELS[name].is_trained_for("classic")
-        assert not LEVELS[name].is_trained_for("four_gates")
+        assert not LEVELS[name].is_trained_for("deep_bowl")
     assert LEVELS["easy"].is_trained_for("fortress")
     assert not LEVELS["medium"].is_trained_for("fortress")
 
@@ -78,6 +78,18 @@ def test_hard_uses_the_stronger_agent_where_it_has_one(stadium: str) -> None:
     config = SimConfig(stadium=STADIUM_PRESETS[stadium].stadium)
     result = play_matchup(hard.make(stadium), hard.make(), config, 60, seed=0, builds=None)
     assert result.wins > result.losses  # Draws are common in Flat Ring, so compare directly
+
+
+def test_hard_handles_simple_play_better_in_four_gates() -> None:
+    # Here the newer agent loses direct matches, but simple bots often beat the older one.
+    hard = LEVELS["hard"]
+    assert hard.is_trained_for("four_gates")
+    config = SimConfig(stadium=STADIUM_PRESETS["four_gates"].stadium)
+    newer, older = (
+        play_matchup(agent, RimAvoiderBot(), config, 60, seed=0, builds=None)
+        for agent in (hard.make("four_gates"), hard.make())
+    )
+    assert newer.win_rate > older.win_rate
 
 
 def test_setup_screen_keyboard_and_mouse() -> None:
