@@ -6,7 +6,7 @@ See [PROJECT_PLAN.md](PROJECT_PLAN.md) for the full specification, architecture 
 
 ## Core Environment Rules
 
-1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. The bundled Medium and Classic Hard agents have only seen 5/5/5; agents trained with `--varied`, including Hard in Four Gates, Fortress, and Flat Ring, see every build.
+1. **Equal builds:** Every Beyblade spends the same 15 points on ATK, DEF, and STA (`builds.py`), which scale the shared parameters in the frozen `Beyblade` dataclass. A 5/5/5 build uses them unchanged. The bundled Medium agent has only seen 5/5/5; agents trained with `--varied`, including Hard, see every build.
 2. **Launch-timing phase (`phase = 0`):** An oscillating cursor moves across Red / Yellow / Green zones in `[-1, 1]`. A hard timeout forces a weak Red launch if expired (`spin_ratio = 0.35`, `speed_ratio = 0.50`).
 3. **Battle phase (`phase = 1`):**
    - Motion is driven by the concave stadium bowl restoring force toward `(0, 0)` plus a bounded steering force (`magnitude <= 1.0`, normalized so diagonals gain no extra thrust). Aligned steering accelerates the top; perpendicular steering curves its trajectory smoothly.
@@ -78,7 +78,7 @@ A setup screen lets you choose your Beyblade, a stadium, an opponent, and the op
   | Custom, such as `6/6/3` | 1–9 each, 15 in total | Set by a stat of 8 or 9 |
 
 - **Stadiums:** `classic`, `four_gates`, `fortress`, `deep_bowl`, `flat_ring`.
-- **Opponents:** `easy` (scripted bot), `medium` (Phase 4 agent), `hard` (self-play agent). In `four_gates`, `fortress`, and `flat_ring`, `hard` is a newer agent trained in every stadium with every Beyblade. Everywhere else, and always for `medium`, the agent was only trained in `classic` with 5/5/5 Beyblades; the game warns you when it may play oddly. The practice bots `idle`, `chaser`, and `orbit` are available from the command line.
+- **Opponents:** `easy` (scripted bot), `medium` (Phase 4 agent), `hard` (self-play agent). `hard` was trained in every stadium with every Beyblade. `medium` was only trained in `classic` with 5/5/5 Beyblades; the game warns you when it may play oddly. The practice bots `idle`, `chaser`, and `orbit` are available from the command line.
 - **Controls:** `Space` launch / next match, `WASD` or arrow keys to steer, `V` toggle arrows, `R` restart, `M` match setup, `Esc` quit and print a summary.
 
 ### Check Beyblade Balance (Phase 6)
@@ -141,7 +141,7 @@ The scripted `stationary` and `chaser` bots usually launch Yellow. To practise a
   --scripted-prob 0.3 --latest-prob 0.05 --lr 7e-5 --lr-final 2e-5
 ```
 
-The game uses an agent trained this way for Hard in Four Gates, Fortress, and Flat Ring. It wins at least 80% in every cell against the original bots and 71–80% against `green_stationary`, and beats the older Hard agent 84% and 64% of the time in Fortress and Flat Ring. In Four Gates it loses direct matches to the older agent (41% to 52%), but simple play beats it far less often: `rim_avoider` wins 3% of the time instead of 41%. In Classic and Deep Bowl it loses to the older agent or is only even. `watch_agent.py` cannot show `--varied` agents yet.
+The game uses an agent trained this way for Hard (`src/beyblade_rl/agents/hard_varied.npz`). It wins at least 80% in every cell against the original bots and about 70–80% against `green_stationary`. The older Hard agent, `src/beyblade_rl/agents/hard.npz`, is kept for comparisons and balance checks. Hard beats it in Fortress and Flat Ring (84% and 64% wins), is ahead in Classic (49% to 42%), even in Deep Bowl (45% each), and behind in Four Gates (41% to 52%). It was still chosen everywhere because simple play beats it far less often: in Classic, Four Gates, and Deep Bowl, `rim_avoider` wins 3% of the time instead of 37–41%. `watch_agent.py` cannot show `--varied` agents yet.
 
 ### Train Self-Play (Phase 5)
 

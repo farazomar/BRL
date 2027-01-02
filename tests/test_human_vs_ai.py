@@ -10,12 +10,12 @@ import numpy as np
 import pygame
 import pytest
 
-from beyblade_rl import BeybladePhysics, SimConfig, Stadium
+from beyblade_rl import BeybladePhysics, SimConfig, Stadium, levels
 from beyblade_rl.builds import BUILD_PRESETS, Build
 from beyblade_rl.levels import LEVELS
 from beyblade_rl.opponents import RimAvoiderBot
 from beyblade_rl.renderer import BeybladeRenderer
-from beyblade_rl.self_play import play_matchup
+from beyblade_rl.self_play import SnapshotBot, play_matchup
 from beyblade_rl.setup_screen import (
     _BEY_RECTS,
     _LEVEL_RECTS,
@@ -28,6 +28,8 @@ from beyblade_rl.setup_screen import (
     _stat_button,
 )
 from beyblade_rl.stadiums import STADIUM_PRESETS
+
+OLDER_HARD = Path(levels.__file__).parent / "agents" / "hard.npz"
 
 
 def _key(key: int, mod: int = 0) -> pygame.event.Event:
@@ -55,7 +57,7 @@ def test_presets_are_distinct_and_look_different() -> None:
 @pytest.mark.parametrize("stadium", STADIUM_PRESETS)
 def test_every_opponent_finishes_matches_in_every_stadium(stadium: str, level: str) -> None:
     config = SimConfig(stadium=STADIUM_PRESETS[stadium].stadium)
-    result = play_matchup(LEVELS[level].make(stadium), RimAvoiderBot(), config, n_matches=4, seed=0)
+    result = play_matchup(LEVELS[level].make(), RimAvoiderBot(), config, n_matches=4, seed=0)
     assert result.matches == 4
 
 
@@ -66,30 +68,29 @@ def test_agents_launch_well_and_know_their_stadium() -> None:
         assert result.win_rate >= 0.7
         assert result.green_launches == 20
         assert LEVELS[name].is_trained_for("classic")
-        assert not LEVELS[name].is_trained_for("deep_bowl")
-    assert LEVELS["easy"].is_trained_for("fortress")
-    assert not LEVELS["medium"].is_trained_for("fortress")
+    for stadium in STADIUM_PRESETS:
+        assert LEVELS["easy"].is_trained_for(stadium)
+        assert LEVELS["hard"].is_trained_for(stadium)
+        assert LEVELS["medium"].is_trained_for(stadium) == (stadium == "classic")
 
 
 @pytest.mark.parametrize("stadium", ["fortress", "flat_ring"])
-def test_hard_uses_the_stronger_agent_where_it_has_one(stadium: str) -> None:
-    hard = LEVELS["hard"]
-    assert hard.is_trained_for(stadium)
+def test_hard_beats_the_older_agent(stadium: str) -> None:
     config = SimConfig(stadium=STADIUM_PRESETS[stadium].stadium)
-    result = play_matchup(hard.make(stadium), hard.make(), config, 60, seed=0, builds=None)
+    hard, older = LEVELS["hard"].make(), SnapshotBot(OLDER_HARD)
+    result = play_matchup(hard, older, config, 60, seed=0, builds=None)
     assert result.wins > result.losses  # Draws are common in Flat Ring, so compare directly
 
 
-def test_hard_handles_simple_play_better_in_four_gates() -> None:
-    # Here the newer agent loses direct matches, but simple bots often beat the older one.
-    hard = LEVELS["hard"]
-    assert hard.is_trained_for("four_gates")
-    config = SimConfig(stadium=STADIUM_PRESETS["four_gates"].stadium)
-    newer, older = (
+@pytest.mark.parametrize("stadium", ["classic", "four_gates", "deep_bowl"])
+def test_hard_handles_simple_play_better_than_the_older_agent(stadium: str) -> None:
+    # Direct matches are close or lost here, but simple bots often beat the older agent.
+    config = SimConfig(stadium=STADIUM_PRESETS[stadium].stadium)
+    hard, older = (
         play_matchup(agent, RimAvoiderBot(), config, 60, seed=0, builds=None)
-        for agent in (hard.make("four_gates"), hard.make())
+        for agent in (LEVELS["hard"].make(), SnapshotBot(OLDER_HARD))
     )
-    assert newer.win_rate > older.win_rate
+    assert hard.win_rate > older.win_rate
 
 
 def test_setup_screen_keyboard_and_mouse() -> None:
