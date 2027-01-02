@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game, trained against Green launches, and all five stadiums are balanced. Using it for Hard in Four Gates is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
+**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game, trained against Green launches, and all five stadiums are balanced. Using it for Hard in every stadium is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
 
 ## Goal
 
@@ -269,7 +269,26 @@ Hard now uses the newer agent in Four Gates too. Hard's wins / losses there, 1,0
 
 In game conditions (1,600 matches), a player who launches Green and never steers wins 5% of the time, down from 41%.
 
-**Trade-off:** in direct matches the newer agent loses to the older one, 41% to 52%. It was chosen because the older one loses too often to simple play. Classic and Deep Bowl keep the older agent and have not had this comparison.
+**Trade-off:** in direct matches the newer agent loses to the older one, 41% to 52%. It was chosen because the older one loses too often to simple play. Classic and Deep Bowl were compared next.
+
+### Newer Hard agent in every stadium (2027-01-02)
+
+Hard now uses the newer agent in Classic and Deep Bowl too, so it is the same agent everywhere. Hard's wins / losses, 500 matches per cell with random types (1,000 for the last row); the rest are draws:
+
+| Opponent | Classic, older | Classic, newer | Deep Bowl, older | Deep Bowl, newer |
+| --- | :---: | :---: | :---: | :---: |
+| `stationary` | 84% / 13% | 91% / 6% | 83% / 13% | 90% / 7% |
+| `chaser` | 85% / 14% | 99% / 1% | 82% / 17% | 99% / 1% |
+| `rim_avoider` | 58% / 38% | 96% / 3% | 58% / 37% | 95% / 3% |
+| `green_stationary` | 65% / 29% | 78% / 9% | 64% / 29% | 69% / 14% |
+| `green_chaser` | 81% / 18% | 99% / 1% | 78% / 22% | 99% / 1% |
+| Newer against older | | 49% / 42% | | 45% / 45% |
+
+In game conditions, the older agent won only 2% in Classic and 0% in Deep Bowl against Bastion steered like `rim_avoider`; the newer one won every match (125 each).
+
+**Trade-off:** in Deep Bowl, in game conditions, Hard now wins 78% instead of 89% against a player who launches Green and never steers, and 53% if that player uses Striker.
+
+The older agent stays in `agents/hard.npz`, because the balance check uses it in the group of four. In the evaluation scripts, `hard` now means the newer agent.
 
 ## Risks
 

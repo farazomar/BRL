@@ -254,7 +254,7 @@ def run_session(args: argparse.Namespace, setup: MatchSetup) -> Literal["setup",
     )
     clock = pygame.time.Clock()
     stats = PlaytestStats()
-    policies = {key: level.make(setup.stadium) for key, level in LEVELS.items()}
+    policies = {key: level.make() for key, level in LEVELS.items()}
 
     seed = args.seed
     rival = setup.rival_preset(seed)
