@@ -55,6 +55,8 @@ Run the test suite:
 
 (Or with `uv`: `uv run pytest -v`.)
 
+GitHub runs the same tests on every pull request and every push to `master` (`.github/workflows/tests.yml`).
+
 ### Play Against the AI
 
 ```bash
@@ -257,4 +259,5 @@ BRL/
   - [x] Step 2: ATK / DEF / STA builds in the physics engine.
   - [x] Step 3: Beyblade selection, custom builds, and balancing (Hard agent in Classic).
   - [x] Step 4: Retrain the agent for all types and stadiums.
-- [ ] **Later (Optional):** GIF highlights, CI, or an optional `mujoco==4.2.0` backend.
+- [ ] **CI:** Run the tests on GitHub for every pull request. Follows [plan 002](docs/002-ci.md).
+- [ ] **Later (Optional):** GIF highlights or an optional `mujoco==4.2.0` backend.
