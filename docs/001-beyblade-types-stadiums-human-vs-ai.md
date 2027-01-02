@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game, trained against Green launches, and all five stadiums are balanced. Using it for Hard in every stadium is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
+**Status:** Done on 2027-01-02. Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent, trained further against Green launches, is Hard in every stadium, and all five stadiums are balanced. Step 1 was played by hand on 2026-12-27 and felt good; the final balance and Hard agent have only been measured with agents and bots.
 
 ## Goal
 
@@ -88,9 +88,9 @@ All five already run on today's engine with no physics changes. Classic, Deep Bo
 | --- | --- |
 | Easy | Scripted `ChaserBot` |
 | Medium | Phase 4 agent |
-| Hard | Self-play agent, seed 7, generation 10 |
+| Hard | Self-play agent trained in every stadium with every Beyblade (step 4) |
 
-These levels are provisional until people have played them. Until step 4, the setup screen marks matches outside Classic as "AI not trained for this stadium".
+These levels are provisional until people have played them. The setup screen marks Medium outside Classic as "AI not trained for this stadium".
 
 ## What a prototype showed
 
