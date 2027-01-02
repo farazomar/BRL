@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game; a version trained against Green launches is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
+**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game, trained against Green launches. Balance for all five stadiums is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
 
 ## Goal
 
@@ -42,16 +42,16 @@ Each stat runs from 1 to 9, and the total is always 15.
 
 ### What each stat does
 
-Effect at the lowest (1) and highest (9) value, relative to today's Beyblade. These are the tuned values from step 4.
+Effect at the lowest (1) and highest (9) value, relative to today's Beyblade. These are the values tuned for all five stadiums on 2027-01-01.
 
 | Stat | Affects | At 1 | At 9 |
 | --- | --- | :---: | :---: |
-| ATK | Launch speed | -20% | +20% |
-| ATK | Steering force | -16% | +16% |
-| ATK | Spin damage dealt | -42% | +42% |
-| DEF | Weight (harder to push) | -11% | +11% |
-| DEF | Spin damage taken, from hits and walls | +57% | -57% |
-| STA | Spin decay over time | +5% | -5% |
+| ATK | Launch speed | -16% | +16% |
+| ATK | Steering force | -14% | +14% |
+| ATK | Spin damage dealt | -29% | +29% |
+| DEF | Weight (harder to push) | -15% | +15% |
+| DEF | Spin damage taken, from hits and walls | +47% | -47% |
+| STA | Spin decay over time | +2.1% | -2.1% |
 
 Launch timing still matters: the Green, Yellow, and Red zones set what share of the Beyblade's launch speed and spin is used.
 
@@ -78,7 +78,7 @@ With 15 points, only one stat can reach 8, so there are never ties. The sweeping
 | Four Gates | 3.5 | 4, narrower | 0.65 bounce | Above speed 2.8 |
 | Fortress | 3.5 | None | 0.80 bounce | Never |
 | Deep Bowl | 6.0 | 2 | 0.65 bounce | Above speed 2.8 |
-| Flat Ring | 2.2 | 2 | 0.65 bounce | Above speed 2.4 |
+| Flat Ring | 2.8 | 2 | 0.65 bounce | Above speed 2.4 |
 
 All five already run on today's engine with no physics changes. Classic, Deep Bowl, and Flat Ring currently look identical on screen, so the renderer will draw bowl depth and give each stadium its own colours.
 
@@ -232,6 +232,28 @@ The trade-offs were accepted because beating Hard without steering is the worse 
 - An idle Marathon still does well: the new agent wins only 54% in Fortress, where most of the rest are draws, and 26% in Flat Ring. This looks like a balance problem.
 - Only one of the three seeds in the second round passed the 75% target.
 - The balance tables above were measured with the previous agent.
+
+### Balance in all five stadiums (2027-01-01)
+
+Same limits and rule as step 4, now in every stadium, with the current Hard agent in the group of four. With the step 4 values, Marathon averaged 73% in Fortress and 70% in Four Gates, and Striker 28% and 34%.
+
+No single set of values passed everywhere with the original Flat Ring, so its pull went from 2.2 to 2.8. Average per type, 800 held-out matches per matchup:
+
+| Stadium | Striker | Bastion | Marathon | Vanguard |
+| --- | :---: | :---: | :---: | :---: |
+| Classic | 54% | 48% | 46% | 52% |
+| Four Gates | 45% | 53% | 52% | 50% |
+| Fortress | 40% | 48% | 52% | 59% |
+| Deep Bowl | 58% | 48% | 45% | 49% |
+| Flat Ring | 49% | 58% | 43% | 50% |
+
+Every matchup is within 30–70%; the most one-sided are 36–64%.
+
+**Exploit check, new.** An earlier set passed the balance limits, but Bastion steered by `RimAvoiderBot` beat Hard every time in Fortress, because no trained agent steers that way. New values must now also be checked with the simple bots playing every type. With the final values, Hard scores at least 58% against each of four bots with each type in every stadium (160 matches each).
+
+Hard did not need retraining. Its lowest win rate against an original bot is 80% (1,000 held-out matches per cell, random types).
+
+**Known limitations:** Fortress is close to both limits. Stamina is very sensitive: changing its effect from 2% to 3% unbalances Fortress and Four Gates. Replacing an agent in the group of four can also move the averages.
 
 ## Risks
 

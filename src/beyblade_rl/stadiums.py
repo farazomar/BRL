@@ -64,7 +64,7 @@ STADIUM_PRESETS: dict[str, StadiumPreset] = {
             "flat_ring",
             "Flat Ring",
             "Weak pull, low rim",
-            Stadium(bowl_stiffness=2.2, rim_over_speed=2.4),
+            Stadium(bowl_stiffness=2.8, rim_over_speed=2.4),
             (50, 42, 32),
             (62, 53, 41),
         ),

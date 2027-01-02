@@ -90,7 +90,7 @@ Play every type against every other, with one agent steering both sides, or seve
 .venv/bin/python scripts/eval_balance.py --pilot hard path/to/agent.npz --matches 100
 ```
 
-Balance is judged by the average over four strong agents, because a single agent mostly shows its own habits. In Classic the types average 45–59% and every matchup is within 30–70%. **Not balanced:** Flat Ring, Four Gates, and Fortress (Marathon averages 75% there), and any single agent on its own: with only Hard steering, Marathon averages 32%. [Plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md) has the full tables.
+Balance is judged by the average over four strong agents, because a single agent mostly shows its own habits. In all five stadiums the types average 40–60% and every matchup is within 30–70%. Fortress is close to the limits (Striker 40%, Vanguard 59%), and a single agent on its own is usually not balanced. Before changing the values, also check that no simple bot can beat Hard easily with one of the types. [Plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md) has the full tables.
 
 ### Train PPO Curriculum (Phase 4)
 
@@ -141,7 +141,7 @@ The scripted `stationary` and `chaser` bots usually launch Yellow. To practise a
   --scripted-prob 0.3 --latest-prob 0.05 --lr 7e-5 --lr-final 2e-5
 ```
 
-The game uses an agent trained this way for Hard in Fortress and Flat Ring. It wins at least 78% in every cell against the original bots and 70–79% against `green_stationary`, and beats the older Hard agent 77% and 69% of the time in those two stadiums. It still loses to it in Classic, Four Gates, and Deep Bowl, or is only even. `watch_agent.py` cannot show `--varied` agents yet.
+The game uses an agent trained this way for Hard in Fortress and Flat Ring. It wins at least 80% in every cell against the original bots and 71–80% against `green_stationary`, and beats the older Hard agent 84% and 64% of the time in those two stadiums. It still loses to it in Classic, Four Gates, and Deep Bowl, or is only even. `watch_agent.py` cannot show `--varied` agents yet.
 
 ### Train Self-Play (Phase 5)
 
