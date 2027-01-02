@@ -252,9 +252,9 @@ BRL/
 - [x] **Phase 3 (Gymnasium Wrapper):** Implement scripted bots in `opponents.py` and `BeybladeEnv` in `env.py`; zero `check_env` warnings and `~34k steps/s` single-worker headless FPS.
 - [x] **Phase 4 (PPO Curriculum):** Implement `scripts/train_ppo.py`, `scripts/watch_agent.py`, and `sb3_utils.py`; trained 1.2M steps (launch-only stage, then a mixed bot pool). On 300 held-out matches per bot with randomized cursor, the seed-42 model wins 84% vs. `StationaryBot`, 88% vs. `ChaserBot`, and 82% vs. `RimAvoiderBot`, launching Green 83% of the time. A second training seed scored 85% / 76% / 73%.
 - [x] **Phase 5 (Self-Play):** Implement `BeybladeParallelEnv`, `self_play.py`, `train_self_play.py`, and `eval_tournament.py`. The chosen agent (constant learning rate, seed 7, generation 10) wins 86% vs. `StationaryBot`, 99% vs. `ChaserBot`, 88% vs. `RimAvoiderBot`, and 82% vs. the Phase 4 starting agent (300 held-out matches each), meeting the revised gate. **Known limitations:** the original gate (newer generations consistently beat older ones) was not met, as progress levels off after about 5 generations, and results vary by training seed. A falling learning rate (`--lr-final 1e-5`) won the generation-10 head-to-head on all three seeds tested, but on seed 7 it did worse against the starting agent (65%) and `StationaryBot` (74%), so it stays optional.
-- [ ] **Phase 6 (Beyblade Types, Stadiums, and Human vs. AI):** Follows [plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md); all plans are indexed in [docs/change_summary.md](docs/change_summary.md).
+- [x] **Phase 6 (Beyblade Types, Stadiums, and Human vs. AI):** Follows [plan 001](docs/001-beyblade-types-stadiums-human-vs-ai.md); all plans are indexed in [docs/change_summary.md](docs/change_summary.md).
   - [x] Step 1: Human vs. AI and five stadiums.
   - [x] Step 2: ATK / DEF / STA builds in the physics engine.
   - [x] Step 3: Beyblade selection, custom builds, and balancing (Hard agent in Classic).
-  - [ ] Step 4: Retrain the agent for all types and stadiums.
+  - [x] Step 4: Retrain the agent for all types and stadiums.
 - [ ] **Later (Optional):** GIF highlights, CI, or an optional `mujoco==4.2.0` backend.
