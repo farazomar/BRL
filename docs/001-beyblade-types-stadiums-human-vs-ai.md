@@ -1,6 +1,6 @@
 # 001: Beyblade Types, Stadiums, and Human vs. AI
 
-**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game, trained against Green launches. Balance for all five stadiums is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
+**Status:** Approved on 2026-12-27. All four steps are merged. Step 4 met its targets under a balance rule revised on 2026-12-30. Its agent is in the game, trained against Green launches, and all five stadiums are balanced. Using it for Hard in Four Gates is waiting for review. Step 1 was played by hand on 2026-12-27 and felt good.
 
 ## Goal
 
@@ -254,6 +254,22 @@ Every matchup is within 30–70%; the most one-sided are 36–64%.
 Hard did not need retraining. Its lowest win rate against an original bot is 80% (1,000 held-out matches per cell, random types).
 
 **Known limitations:** Fortress is close to both limits. Stamina is very sensitive: changing its effect from 2% to 3% unbalances Fortress and Four Gates. Replacing an agent in the group of four can also move the averages.
+
+### Newer Hard agent in Four Gates (2027-01-02)
+
+Hard now uses the newer agent in Four Gates too. Hard's wins / losses there, 1,000 matches per cell with random types; the rest are draws:
+
+| Opponent | Older agent | Newer agent |
+| --- | :---: | :---: |
+| `stationary` | 80% / 16% | 91% / 7% |
+| `chaser` | 75% / 23% | 98% / 2% |
+| `rim_avoider` | 56% / 41% | 97% / 3% |
+| `green_stationary` | 47% / 47% | 74% / 16% |
+| `green_chaser` | 62% / 37% | 97% / 3% |
+
+In game conditions (1,600 matches), a player who launches Green and never steers wins 5% of the time, down from 41%.
+
+**Trade-off:** in direct matches the newer agent loses to the older one, 41% to 52%. It was chosen because the older one loses too often to simple play. Classic and Deep Bowl keep the older agent and have not had this comparison.
 
 ## Risks
 

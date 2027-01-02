@@ -11,7 +11,7 @@ from beyblade_rl.self_play import SnapshotBot
 _AGENT_DIR = Path(__file__).parent / "agents"
 # Each level's main agent has only trained here; elsewhere it plays, but out of its depth.
 AGENT_STADIUMS = frozenset({"classic"})
-# Trained in every stadium with every build, and used where it clearly beats the main agent.
+# Trained in every stadium with every build, and used where it is the harder one to beat.
 _VARIED_AGENT = "hard_varied.npz"
 
 
@@ -41,7 +41,11 @@ LEVELS: dict[str, Level] = {
         Level("easy", "Easy", "Scripted bot"),
         Level("medium", "Medium", "Phase 4 agent", "medium.npz"),
         Level(
-            "hard", "Hard", "Self-play agent", "hard.npz", frozenset({"fortress", "flat_ring"})
+            "hard",
+            "Hard",
+            "Self-play agent",
+            "hard.npz",
+            frozenset({"four_gates", "fortress", "flat_ring"}),
         ),
     )
 }
