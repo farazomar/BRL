@@ -259,5 +259,5 @@ BRL/
   - [x] Step 2: ATK / DEF / STA builds in the physics engine.
   - [x] Step 3: Beyblade selection, custom builds, and balancing (Hard agent in Classic).
   - [x] Step 4: Retrain the agent for all types and stadiums.
-- [ ] **CI:** Run the tests on GitHub for every pull request. Follows [plan 002](docs/002-ci.md).
+- [x] **CI:** Run the tests on GitHub for every pull request. Follows [plan 002](docs/002-ci.md).
 - [ ] **Later (Optional):** GIF highlights or an optional `mujoco==4.2.0` backend.
