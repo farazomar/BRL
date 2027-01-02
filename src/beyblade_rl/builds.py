@@ -18,12 +18,12 @@ PATTERN_STAT = 8  # Two stats this high exceed BUILD_POINTS, so a pattern is nev
 
 
 # Largest change each stat makes, reached at 1 and 9. Tuned with scripts/eval_balance.py.
-ATTACK_LAUNCH_SPEED = 0.20
-ATTACK_STEER_FORCE = 0.16
-ATTACK_DAMAGE = 0.42
-DEFENSE_MASS = 0.11
-DEFENSE_DAMAGE_TAKEN = 0.57
-STAMINA_SPIN_DECAY = 0.05
+ATTACK_LAUNCH_SPEED = 0.16
+ATTACK_STEER_FORCE = 0.14
+ATTACK_DAMAGE = 0.29
+DEFENSE_MASS = 0.15
+DEFENSE_DAMAGE_TAKEN = 0.47
+STAMINA_SPIN_DECAY = 0.021
 
 
 @dataclass(frozen=True)
@@ -38,9 +38,9 @@ class Pattern:
 
 PATTERNS: dict[PatternName, Pattern] = {
     "free": Pattern(launch_angle=0.25),
-    "rush": Pattern(launch_angle=0.61, swirl=0.55),
-    "anchor": Pattern(launch_angle=0.25, center_pull=0.58, grip=0.73),
-    "orbit": Pattern(launch_angle=0.1, swirl=0.36),
+    "rush": Pattern(launch_angle=0.79, swirl=0.47),
+    "anchor": Pattern(launch_angle=0.25, center_pull=1.05, grip=0.65),
+    "orbit": Pattern(launch_angle=0.05, swirl=0.36),
 }
 
 
